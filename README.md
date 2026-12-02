@@ -21,9 +21,9 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 
 | 플러그인 | 판 | 종류 | 하는 일 |
 |---|---|---|---|
-| [issue-track](#issue-track) | 0.19.0 | 스킬·에이전트·스크립트·훅 | GitHub 이슈를 작업자에게 맡기는 조율자 |
+| [issue-track](#issue-track) | 0.20.0 | 스킬·에이전트·스크립트·훅 | GitHub 이슈를 작업자에게 맡기는 조율자 |
 | [test-speed](#test-speed) | 0.3.0 | 스킬 3 | 시험 시간 한도, 빠르고 안 흔들리는 E2E, 목 스택 화면 확인 |
-| [token-diet](#token-diet) | 0.1.0 | 훅 2·스킬 | 큰 파일 읽기·큰 heredoc 막기, 작업자 토큰 규율 |
+| [token-diet](#token-diet) | 0.2.0 | 훅 4·스킬 | 큰 파일 읽기·큰 heredoc·넓은 grep 막기, 작업자 토큰 규율 |
 | [context-cap](#context-cap) | 0.2.3 | 훅 | 세션 컨텍스트 상한 |
 | [leak-guard](#leak-guard) | 0.2.0 | 훅 | 공개 저장소로 나가는 비밀·금지어 차단 |
 | [root-cause](#root-cause) | 0.2.2 | 훅 | 근본 원인 줄 없는 수정·장애 보고 차단 |
@@ -65,6 +65,7 @@ Orca 플러그인 [`orca-plugins/question-panel`](orca-plugins/question-panel/RE
   - 거절: `pkill -f`·`pkill --full`(`-9f`·`-fl` 묶음 포함), `killall -r`·`--regexp`, 패턴 조회 결과를 곧장 kill에 넘기는 `pgrep -f … | xargs kill`·`kill $(pgrep -f …)`·`pgrep -f … | while read p; do kill $p; done`. `sudo`·`env`·경로가 붙어도 같다.
   - 통과: `kill <PID>`·`kill %1`·`kill $!`, `pkill -P <PID>`, `pkill -x <이름>`, `pgrep -af <패턴>`(조회만), 따옴표·주석·heredoc 안의 낱말.
   - 빠져나갈 길: 명령 앞에 `ISSUE_TRACK_ALLOW_PKILL=1`(또는 훅 프로세스 환경변수). 훅이 오류로 죽으면 통과.
+- 훅 `docker-guard`(PreToolUse·Bash, 0.20.0): 필터 없는 `docker ps -q/-aq` 를 kill·stop·rm·restart·pause·rmi 에 넘기는 꼴(`$(…)`·백틱·`| xargs`)과 `docker * prune` 을 막는다(2026-12-02 home 컨테이너 65개 종료 사고). `--filter`·이름·`compose -p` 로 좁힌 명령은 통과. kill-guard 와 같은 「기계 전체를 건드리는 명령 막기」 성격이라 issue-track 에 둔다.
 - 시험: `python3 -m unittest discover -s plugins/issue-track/skills/issue-track/tests`, `node --test plugins/issue-track/tests`
 
 ### test-speed
@@ -77,8 +78,11 @@ Orca 플러그인 [`orca-plugins/question-panel`](orca-plugins/question-panel/RE
 
 ### token-diet
 
-- 훅 `read-guard`(PreToolUse·Read): 1,000줄·80KB를 넘는 파일을 `limit` 없이 읽으면 막는다. `READ_GUARD_MAX_LINES`·`READ_GUARD_MAX_BYTES`로 바꾼다.
+- 훅 `read-guard`(PreToolUse·Read): 1,000줄·80KB를 넘는 파일을 `limit` 없이 읽으면 막는다. `limit` 이 있어도 읽을 범위가 80KB를 넘으면(한 줄 수 MB 짜리 압축 JS·JSONL) 막고, 바이너리(앞 8KB 에 NUL)는 이미지·PDF 말고는 막는다(0.2.0). `READ_GUARD_MAX_LINES`·`READ_GUARD_MAX_BYTES`로 바꾼다.
 - 훅 `block-heredoc`(PreToolUse·Bash): 6,000자를 넘는 명령을 스크립트 파일로 옮겨 `source`로 실행한다.
+- 훅 `big-read-guard`(PreToolUse·Bash·PowerShell, 0.2.0): `cat`·`less`·`more`·`type`·`Get-Content` 가 1,000줄·80KB를 넘는 파일을 통째로 출력하거나, `grep`·`rg`·`awk` 가 5MB 넘는 파일에서 출력을 줄이지 않고(`-m`·`-c`·`-l`·`-q`·파이프) 돌면 막는다. 파일 크기는 훅이 직접 잰다. `BIG_READ_GUARD_MAX_LINES`·`BIG_READ_GUARD_MAX_BYTES`·`BIG_READ_GUARD_GREP_BYTES`로 바꾼다.
+  - 판정은 줄 수가 아니라 출력 바이트다: 파일마다 크기·가장 긴 줄(앞 1MB)·바이너리 여부(앞 8KB 에 NUL)를 잰다. 바이너리는 `cat`·`head`·`tail`·`sed`·`less`·`Get-Content`·`grep -a`·`rg -a` 로 화면에 내면 크기와 무관하게 막고(`file`·`wc`·`xxd | head`·`strings | head`·리다이렉트는 통과), 긴 줄 파일(80KB 넘고 가장 긴 줄 2,000자 초과)은 `head -n`·`tail -n`·`sed`·`awk` 와 `-l`·`-c`·`-q`·`-o` 없는 `grep`·`rg` 를 막는다(`head -c`·`tail -c`·`cut -c`·`jq`·파이프는 통과).
+- 훅 `grep-guard`(PreToolUse·Bash·PowerShell, 0.2.0): 앞뒤 문맥 반복 상한이 200자 이상인 grep·rg 정규식을 막는다. 긴 줄(JSONL)에서 며칠 도는 사고(2026-11-08)의 재발 방지.
 - 스킬 `token-diet`: 부분 읽기, 출력 끝만 보기, 심부름꾼, 모델 고르기, 컨텍스트가 커지면 넘기기, 배경 대기.
 
 ### context-cap
