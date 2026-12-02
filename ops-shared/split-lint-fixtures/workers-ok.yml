@@ -1,0 +1,15 @@
+jobs:
+  e2e:
+    env:
+      PW_WORKERS: 1
+      OTHER_PW_WORKERS_NOTE: 4
+    steps:
+      - run: npx playwright test --workers=1
+      - run: npx playwright test -j 1 && make -j 4
+      - run: PW_WORKERS=1 npx playwright test
+      - run: echo "${PW_WORKERS:-1}"
+      - run: npx vitest run --pool=threads --maxWorkers=1
+      - run: npx vitest -w
+  build:
+    steps:
+      - run: npx webpack --maxWorkers=4
