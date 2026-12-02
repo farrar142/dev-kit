@@ -1,6 +1,6 @@
 # 원격 세션에 한 건 맡기기
 
-「이 저장소에 이것 고쳐 줘」 한 건을 다른 기계(Orca 원격 환경)의 작업자 세션에 넘기고 보고만 받는 절차다. 작업자는 그 기계의 최상위 Claude 세션이라 `SendMessage`가 닿지 않는다. 기본 길은 Orca 워커다 — 지시서는 `worker-start`, 보고는 `orchestration send`·`worker_done`(규칙은 [orca-worker.md](orca-worker.md)). switchboard 조율자가 남은 곳은 아래 「옛 길」 절차를 쓴다(주소·프로필 규칙은 [switchboard.md](switchboard.md)).
+「이 저장소에 이것 고쳐 줘」 한 건을 다른 기계(Orca 원격 환경)의 작업자 세션에 넘기고 보고만 받는 절차다. 작업자는 그 기계의 최상위 Claude 세션이라 `SendMessage`가 닿지 않는다. 기본 길은 Orca 워커다 — 지시서는 `worker-start`, 보고는 `orchestration send`·`worker_done`(규칙은 [orca-worker.md](orca-worker.md)).
 
 ## 설정
 
@@ -10,10 +10,7 @@
 |---|---|
 | `environment` | 작업자를 띄울 Orca 원격 환경 이름(`orca terminal create --environment`) |
 | `model` | 작업자 기본 모델(`claude --model`). 티켓이 무거우면 [SKILL.md](../SKILL.md) 「1. 모델 고르기」로 바꾼다 |
-| `my_mail_profile` | 나(맡기는 쪽)의 메일함 프로필 |
-| `report_to` | 작업자가 보고를 보낼 역할 주소(보통 나의 역할) |
 | `repos.<owner/name>.folder` | 원격 기계의 그 저장소 작업 폴더 |
-| `repos.<owner/name>.worker_role` · `worker_profile` | 그 폴더 작업자의 메일 역할과 프로필 |
 
 ## 절차
 
@@ -30,25 +27,6 @@
 
 한 건이 완료 기준이다: 이슈 닫힘, PR 병합 확인, 작업자 세션 닫힘, `worker_done` 수신.
 
-### 옛 길(switchboard 남은 조율자용)
-
-작업자 세션을 최상위 터미널로 띄우고 지시서를 switchboard 메일로 보낸다. 설정 키 `my_mail_profile`·`report_to`·`repos.<owner/name>.worker_role`·`worker_profile`을 쓴다.
-
-1. 작업자 세션:
-   ```bash
-   orca terminal create --environment <environment> --worktree path:<folder> --title '<저장소>#<이슈>' \
-     --command 'cd <folder> && SWITCHBOARD_PROFILE=<worker_profile> claude --model <model> --name "<저장소>#<이슈> <제목>"' --json
-   orca terminal wait --environment <environment> --terminal <handle> --for tui-idle --timeout-ms 120000 --json
-   ```
-   터미널 `handle`(`term_…`)은 닫을 때만 쓴다. 지시서에는 넣지 않는다.
-2. 지시서 메일:
-   ```bash
-   SWITCHBOARD_PROFILE=<my_mail_profile> switchboard send --to <worker_role> --task <저장소>-<이슈> \
-     --subject '[<저장소>-<이슈>] <제목>' --body-file <지시서 파일>
-   ```
-   끝에 「PR을 열면 한 통, 끝나면 이 메일에 `switchboard reply <ID>`로 보고하고 `complete <ID>`」를 박는다.
-3. 착수 확인: `switchboard outbox`에서 pending → read. 10분 넘게 pending이면 `orca terminal read … --json`으로 화면 꼬리를 한 번 읽는다. 기다림은 [switchboard.md](switchboard.md) 「조율자: 받기」.
-4. 끝나면 `orca terminal close --environment <environment> --terminal <handle> --tab --json`. 완료 기준에는 보고 메일 `complete`가 들어간다.
 
 ## 플러그인 갱신 스크립트
 

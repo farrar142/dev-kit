@@ -1,0 +1,14 @@
+jobs:
+  build:
+    strategy:
+      matrix:
+        # allow-split: 이미지 플랫폼 묶음이지 시험이 아니다
+        group: [web, api]
+    steps:
+      - run: pytest -n 2  # allow-split: 대표 승인한 야간 벤치
+      # allow-split: 이어지는 명령은 첫 줄 위에 적는다
+      - run: |
+          true
+      # allow-split: 이어지는 명령은 첫 줄 위에 적는다
+          pytest tests \
+            -n 2
