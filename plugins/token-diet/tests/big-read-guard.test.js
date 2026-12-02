@@ -47,7 +47,7 @@ test('거절: 큰 파일 검색에 출력 줄이기 없음', () => {
 
 test('통과: 줄이는 읽기', () => {
   passes('head -n 50 lines.txt');
-  passes('tail -n 50 bytes.txt');
+  passes('tail -n 50 lines.txt');
   passes("sed -n '1,80p' lines.txt");
   passes('cat lines.txt | head -20');
   passes('cat lines.txt > out-brg-test.txt');

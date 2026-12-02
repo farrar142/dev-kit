@@ -78,9 +78,10 @@ Orca 플러그인 [`orca-plugins/question-panel`](orca-plugins/question-panel/RE
 
 ### token-diet
 
-- 훅 `read-guard`(PreToolUse·Read): 1,000줄·80KB를 넘는 파일을 `limit` 없이 읽으면 막는다. `READ_GUARD_MAX_LINES`·`READ_GUARD_MAX_BYTES`로 바꾼다.
+- 훅 `read-guard`(PreToolUse·Read): 1,000줄·80KB를 넘는 파일을 `limit` 없이 읽으면 막는다. `limit` 이 있어도 읽을 범위가 80KB를 넘으면(한 줄 수 MB 짜리 압축 JS·JSONL) 막고, 바이너리(앞 8KB 에 NUL)는 이미지·PDF 말고는 막는다(0.2.0). `READ_GUARD_MAX_LINES`·`READ_GUARD_MAX_BYTES`로 바꾼다.
 - 훅 `block-heredoc`(PreToolUse·Bash): 6,000자를 넘는 명령을 스크립트 파일로 옮겨 `source`로 실행한다.
 - 훅 `big-read-guard`(PreToolUse·Bash·PowerShell, 0.2.0): `cat`·`less`·`more`·`type`·`Get-Content` 가 1,000줄·80KB를 넘는 파일을 통째로 출력하거나, `grep`·`rg`·`awk` 가 5MB 넘는 파일에서 출력을 줄이지 않고(`-m`·`-c`·`-l`·`-q`·파이프) 돌면 막는다. 파일 크기는 훅이 직접 잰다. `BIG_READ_GUARD_MAX_LINES`·`BIG_READ_GUARD_MAX_BYTES`·`BIG_READ_GUARD_GREP_BYTES`로 바꾼다.
+  - 판정은 줄 수가 아니라 출력 바이트다: 파일마다 크기·가장 긴 줄(앞 1MB)·바이너리 여부(앞 8KB 에 NUL)를 잰다. 바이너리는 `cat`·`head`·`tail`·`sed`·`less`·`Get-Content`·`grep -a`·`rg -a` 로 화면에 내면 크기와 무관하게 막고(`file`·`wc`·`xxd | head`·`strings | head`·리다이렉트는 통과), 긴 줄 파일(80KB 넘고 가장 긴 줄 2,000자 초과)은 `head -n`·`tail -n`·`sed`·`awk` 와 `-l`·`-c`·`-q`·`-o` 없는 `grep`·`rg` 를 막는다(`head -c`·`tail -c`·`cut -c`·`jq`·파이프는 통과).
 - 훅 `grep-guard`(PreToolUse·Bash·PowerShell, 0.2.0): 앞뒤 문맥 반복 상한이 200자 이상인 grep·rg 정규식을 막는다. 긴 줄(JSONL)에서 며칠 도는 사고(2026-11-08)의 재발 방지.
 - 스킬 `token-diet`: 부분 읽기, 출력 끝만 보기, 심부름꾼, 모델 고르기, 컨텍스트가 커지면 넘기기, 배경 대기.
 
