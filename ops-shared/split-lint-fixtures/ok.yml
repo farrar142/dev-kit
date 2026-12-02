@@ -1,0 +1,21 @@
+# pytest -n 4 · --shard=1/2 같은 주석은 보지 않는다.
+jobs:
+  test:
+    strategy:
+      matrix:
+        python: ["3.12", "3.13"]
+        service: [partner, groups-api]
+        include:
+          - python: "3.13"
+            coverage: true
+    steps:
+      - run: pytest -q -p no:xdist -p no:cacheprovider
+      - run: pytest -q | tail -n 5
+      - run: pytest -q && head -n 3 report.txt
+      - run: git log -n 5
+      - run: echo --sharding --shard-count
+      - run: |
+          pytest -q
+          sed -n 1,5p out.txt
+    env:
+      GROUP: a

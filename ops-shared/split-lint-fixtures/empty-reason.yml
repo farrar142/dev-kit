@@ -1,0 +1,9 @@
+jobs:
+  test:
+    steps:
+      - run: pytest -n 2  # allow-split:
+      # allow-split:   
+      - run: npx playwright test --shard=1/2
+      # allow-split: 두 줄 위는 닿지 않는다
+
+      - run: pytest -n 2
