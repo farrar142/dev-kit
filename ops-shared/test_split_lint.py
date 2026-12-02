@@ -148,6 +148,62 @@ extra = ["pytest-xdist"]
             self.assertEqual(flagged(result), [1], result.stdout)
             self.assertIn("backend/pyproject.toml:1:", result.stdout)
 
+    def workers_repo(self, config, workflow, extra=None):
+        """픽스처를 저장소 모양으로 놓고 {파일: 걸린 줄}과 걸려야 할 {파일: 줄}을 돌려준다."""
+        files = {
+            "web/playwright.config.ts": (FIXTURES / config).read_text(encoding="utf-8"),
+            ".github/workflows/ci.yml": (FIXTURES / workflow).read_text(encoding="utf-8"),
+            **(extra or {}),
+        }
+        with tempfile.TemporaryDirectory() as root:
+            for name, text in files.items():
+                (Path(root) / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(root) / name).write_text(text, encoding="utf-8")
+            result = run(root)
+        actual, expected = {}, {}
+        for name, number in re.findall(r"^(.+?):(\d+): ", result.stdout, re.M):
+            actual.setdefault(name.removeprefix(root + "/"), []).append(int(number))
+        for name, text in files.items():
+            marked = [n for n, line in enumerate(text.splitlines(), 1)
+                      if re.search(r"(?:#|//) 걸림$", line) or '"hit' in line]
+            if marked:
+                expected[name] = marked
+        self.assertEqual(result.returncode, 1 if expected else 0, result.stdout)
+        for name in sorted({*actual, *expected}):
+            self.assertEqual(actual.get(name), expected.get(name), f"{name}\n{result.stdout}")
+
+    def test_workers_flagged(self):
+        self.workers_repo("workers-bad.ts", "workers-bad.yml", {
+            "web/package.json": '''{
+  "scripts": {
+    "hit-pw": "playwright test --workers=3",
+    "hit-env": "PW_WORKERS=2 playwright test",
+    "hit-unit": "vitest run --maxWorkers 2",
+    "e2e": "playwright test"
+  },
+  "jest": {
+    "maxWorkers": "50%"  , "//": "hit"
+  }
+}
+''',
+            "web/scripts/ci/e2e.sh": "export PW_WORKERS=4  # 걸림\nset -e\nnpx playwright test --workers=\"$N\"  # 걸림\n",
+            "web/vitest.config.ts": "export default {\n  test: {\n    maxWorkers: 4, // 걸림\n    poolOptions: { threads: { maxThreads: 2 } }, // 걸림\n  },\n};\n",
+            "web/jest.config.js": "module.exports = {\n  testEnvironment: 'node',\n  maxWorkers: '50%', // 걸림\n};\n",
+        })
+
+    def test_workers_ordinary_passes(self):
+        self.workers_repo("workers-ok.ts", "workers-ok.yml", {
+            "web/package.json": '{"scripts":{"e2e":"playwright test --workers=1"},"jest":{"maxWorkers":1}}',
+            "web/tools/e2e.sh": "npx playwright test --workers=4\n",
+            "web/scripts/e2e.sh": "# npx playwright test --workers=4\nPW_WORKERS=${PW_WORKERS:-1}\n",
+            "web/vite.config.ts": "export default { test: { maxWorkers: 1 } };\n",
+        })
+
+    def test_workers_allow_comment(self):
+        self.workers_repo("workers-allow.ts", "workers-allow.yml", {
+            "web/scripts/e2e.sh": "# allow-split: 승인\nnpx playwright test --workers=4\n",
+        })
+
     def test_missing_workflows_is_not_a_pass(self):
         with tempfile.TemporaryDirectory() as root:
             self.assertEqual(run(root).returncode, 2)

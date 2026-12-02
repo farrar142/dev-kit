@@ -1,0 +1,7 @@
+jobs:
+  e2e:
+    env:
+      PW_WORKERS: 4  # allow-split: 대표 승인
+    steps:
+      # allow-split: 대표 승인
+      - run: npx playwright test --workers=4

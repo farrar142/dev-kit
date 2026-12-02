@@ -1,0 +1,23 @@
+# 줄 끝의 "걸림"이 붙은 줄만 걸려야 한다.
+jobs:
+  e2e:
+    env:
+      PW_WORKERS: 4  # 걸림
+    steps:
+      - run: npx playwright test --workers=4  # 걸림
+      - run: npx playwright test e2e --workers 50%  # 걸림
+      - run: pnpm exec playwright test -j 2  # 걸림
+      - run: npx playwright test -j4  # 걸림
+      - run: npx playwright test --workers=${{ vars.N }}  # 걸림
+      - run: PW_WORKERS=2 npm run e2e  # 걸림
+      - run: echo "PW_WORKERS=3" >> "$GITHUB_ENV"  # 걸림
+      - run: |
+          npx playwright test \
+            --workers=2  # 걸림
+  unit-test:
+    steps:
+      - run: npx vitest run --maxWorkers=4  # 걸림
+      - run: npm test -- --maxWorkers 2  # 걸림
+      - run: npx vitest run --pool=threads --poolOptions.threads.maxThreads=4  # 걸림
+      - run: npx jest -w 4  # 걸림
+      - run: npx jest --max-workers=50%  # 걸림
