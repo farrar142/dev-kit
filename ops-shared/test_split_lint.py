@@ -54,6 +54,100 @@ class SplitLintTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("b.yaml:1:", result.stdout)
 
+    def check(self, name, text):
+        """`# 걸림`이 붙은 줄(package.json 은 `"hit` 로 시작하는 스크립트)만 걸려야 한다."""
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / name
+            path.write_text(text, encoding="utf-8")
+            expected = [n for n, line in enumerate(text.splitlines(), 1)
+                        if line.endswith("# 걸림") or line.lstrip().startswith('"hit')]
+            result = run(path)
+            self.assertEqual(flagged(result), expected, result.stdout)
+            self.assertEqual(result.returncode, 1 if expected else 0)
+
+    def test_config_files(self):
+        self.check("pyproject.toml", '''[dependency-groups]
+dev = [
+    "pytest-xdist>=3.6",  # 걸림
+]
+[tool.pytest.ini_options]
+addopts = "-q -n auto -m \\"not live\\""  # 걸림
+[a]
+addopts = [
+    "-q",
+    "-n", "4",  # 걸림
+    "--numprocesses=2",  # 걸림
+]
+[b]
+addopts = "-p xdist"  # 걸림
+[c]
+addopts = "-q -p no:xdist"
+# allow-split: 야간 벤치
+extra = ["pytest-xdist"]
+''')
+        self.check("pytest.ini", "[pytest]\naddopts =\n    -q\n    -n auto  # 걸림\n; pytest-xdist\n")
+        self.check("setup.cfg", "[tool:pytest]\n# allow-split: 승인\naddopts = -n 2\n")
+        self.check("tox.ini", "[testenv]\ndeps = pytest_xdist  # 걸림\ncommands = pytest -n 2  # 걸림\n")
+        self.check("requirements-dev.txt", "pytest\npytest-xdist==3.6  # 걸림\n")
+
+    def test_package_scripts(self):
+        self.check("package.json", '''{
+  "scripts": {
+    "hit": "playwright test --shard=1/2",
+    "//": "# allow-split: 승인",
+    "allowed": "vitest --shard 1/2",
+    "test": "vitest run"
+  },
+  "devDependencies": {"x": "--shard"}
+}
+''')
+        self.check("package.json", '''{"scripts": {
+    "//": "# allow-split:",
+    "hit": "jest --shard=1/2"
+}}
+''')
+
+    def test_dynamic_matrix_only_in_test_jobs(self):
+        self.check("ci.yml", '''jobs:
+  checks:
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix).include }}  # 걸림
+  e2e:
+    strategy:
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e) }}  # 걸림
+  unit:
+    strategy:
+      matrix:
+        file: ${{ fromJSON(needs.plan.outputs.files) }}  # 걸림
+    steps:
+      - run: uv run pytest
+  image:
+    needs: test
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.images) }}
+    steps:
+      - run: docker build .
+  allowed-e2e:
+    strategy:
+      # allow-split: 브라우저 종류 목록
+      matrix: ${{ fromJSON(needs.plan.outputs.browsers) }}
+''')
+
+    def test_repository_root_reads_configs_but_not_dependencies(self):
+        with tempfile.TemporaryDirectory() as root:
+            for name in (".github/workflows/a.yml", "backend/pyproject.toml",
+                         "node_modules/x/package.json", ".venv/y/setup.cfg"):
+                (Path(root) / name).parent.mkdir(parents=True, exist_ok=True)
+            (Path(root) / ".github/workflows/a.yml").write_text("run: true\n")
+            (Path(root) / "backend/pyproject.toml").write_text('addopts = "-n 2"\n')
+            (Path(root) / "node_modules/x/package.json").write_text('{"scripts":{"t":"x --shard=1/2"}}')
+            (Path(root) / ".venv/y/setup.cfg").write_text("addopts = -n 2\n")
+            result = run(root)
+            self.assertEqual(flagged(result), [1], result.stdout)
+            self.assertIn("backend/pyproject.toml:1:", result.stdout)
+
     def test_missing_workflows_is_not_a_pass(self):
         with tempfile.TemporaryDirectory() as root:
             self.assertEqual(run(root).returncode, 2)
