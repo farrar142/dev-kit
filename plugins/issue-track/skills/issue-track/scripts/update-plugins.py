@@ -19,9 +19,6 @@
 powershell은 `ssh <별칭> "Set-Location -LiteralPath '<폴더>' -ErrorAction Stop; claude …; exit $LASTEXITCODE"`.
 한 기계가 실패해도 나머지는 계속한다. reload·재시작은 하지 않는다.
 
-세션 플러그인(switchboard)은 이 마켓이 아니라 switchboard CLI 가 깐다. 그 판과 옛 판 세션은
-`switchboard plugin status`·`switchboard status`(세션마다 cli_version)가 말하므로 이 스크립트는 보지 않는다.
-
 설정: ~/.config/dev-kit/issue-track.json(환경변수 DEV_KIT_CONFIG로 바꾼다)의 update 절.
 예시는 이 스킬 폴더의 issue-track.example.json.
 
@@ -94,17 +91,13 @@ def repr_ps(s: str) -> str:
 
 def run_cmd(host: str, argv: list[str], cwd: str | None = None, shell: str = POSIX) -> Result:
     """host가 LOCAL이면 여기서, 아니면 `ssh <host> '<원격 셸 한 줄>'`으로 돌린다."""
-    env = os.environ.copy()
-    # 부른 세션의 역할이 설정의 프로필과 어긋나면 switchboard CLI가 거절한다.
-    env.pop("SWITCHBOARD_ROLE", None)
-    env.pop("AGENT_MAIL_ROLE", None)  # 옛 이름. 3단계에 제거
     if host == LOCAL:
         full, run_cwd = argv, cwd
     else:
         full, run_cwd = ["ssh", "-o", "BatchMode=yes", host, remote_line(argv, cwd, shell)], None
     try:
         # 원격 Windows 출력이 cp949여도 죽지 않게 바꿔 읽는다(#115).
-        p = subprocess.run(full, cwd=run_cwd, env=env, capture_output=True, text=True,
+        p = subprocess.run(full, cwd=run_cwd, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=600)
     except FileNotFoundError as e:
         return Result(127, "", str(e))

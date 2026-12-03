@@ -38,7 +38,7 @@ python3 <스킬 폴더>/scripts/update-plugins.py --local-only
 python3 <스킬 폴더>/scripts/update-plugins.py --marketplace <마켓> --hosts remote-1,remote-2
 ```
 
-기계마다 셸 판별 → 마켓 갱신 → 그 마켓 플러그인을 설치된 모든 범위(user·project·local, local·project는 그 폴더에서)에서 갱신 → 범위별 판 표(기계·플러그인·범위·폴더·판·최신·상태; 최신은 그 기계 마켓 클론의 판)를 찍는다. 마켓 클론의 `marketplace.json` 에서 빠진 플러그인(마켓에서 지운 것)의 설치는 갱신하지 않고 표에서 빼며 「마켓에 없어 건너뜀」 아래 기계마다 한 줄로 알린다(설치 항목은 그대로 둔다). reload·재시작은 하지 않는다. 세션 플러그인(switchboard)은 이 마켓이 아니라 switchboard CLI 가 깔므로, 그 판과 옛 판으로 떠 있는 세션은 `switchboard plugin status`·`switchboard status`(세션마다 `cli_version`)로 본다. `--no-sessions` 는 옛 호출을 깨지 않으려고 받기만 한다. 종료 코드: 0 모든 설치가 최신 / 1 기계·갱신 명령 실패 또는 옛 판이 남은 설치 / 2 설정 오류. `update` 절 키:
+기계마다 셸 판별 → 마켓 갱신 → 그 마켓 플러그인을 설치된 모든 범위(user·project·local, local·project는 그 폴더에서)에서 갱신 → 범위별 판 표(기계·플러그인·범위·폴더·판·최신·상태; 최신은 그 기계 마켓 클론의 판)를 찍는다. 마켓 클론의 `marketplace.json` 에서 빠진 플러그인(마켓에서 지운 것)의 설치는 갱신하지 않고 표에서 빼며 「마켓에 없어 건너뜀」 아래 기계마다 한 줄로 알린다(설치 항목은 그대로 둔다). reload·재시작은 하지 않는다. `--no-sessions` 는 옛 호출을 깨지 않으려고 받기만 한다. 종료 코드: 0 모든 설치가 최신 / 1 기계·갱신 명령 실패 또는 옛 판이 남은 설치 / 2 설정 오류. `update` 절 키:
 
 | 키 | 뜻 |
 |---|---|

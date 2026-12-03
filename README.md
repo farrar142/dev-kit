@@ -21,7 +21,7 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 
 | 플러그인 | 판 | 종류 | 하는 일 |
 |---|---|---|---|
-| [issue-track](#issue-track) | 0.20.1 | 스킬·에이전트·스크립트·훅 | GitHub 이슈를 작업자에게 맡기는 조율자 |
+| [issue-track](#issue-track) | 0.21.0 | 스킬·에이전트·스크립트·훅 | GitHub 이슈를 작업자에게 맡기는 조율자 |
 | [test-speed](#test-speed) | 0.3.2 | 스킬 3 | 시험 시간 한도, 빠르고 안 흔들리는 E2E, 목 스택 화면 확인 |
 | [token-diet](#token-diet) | 0.2.0 | 훅 4·스킬 | 큰 파일 읽기·큰 heredoc·넓은 grep 막기, 작업자 토큰 규율 |
 | [context-cap](#context-cap) | 0.2.3 | 훅 | 세션 컨텍스트 상한 |
@@ -30,8 +30,6 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 | [harden](#harden) | 0.1.0 | 스킬 | 재발 방지 장치 고르기 |
 | [django-asgi](#django-asgi) | 0.1.1 | 스킬 | Django ASGI 성능·정합성 |
 | [security-recon](#security-recon) | 0.1.0 | 스킬 | 인가 받은 서버의 외부 보안 점검 |
-
-세션 플러그인 switchboard(질문 패널·메일함·유휴 compact)는 이 마켓이 아니라 switchboard 저장소의 릴리스가 정본이다: `switchboard plugin install` 이 CLI 와 같은 판을 깔고, `switchboard plugin status` 가 깔린 판을 말한다. 예전 `switchboard@dev-kit`·`question-panel@dev-kit`·`idle-compact@dev-kit` 은 이 마켓에서 빠졌다.
 
 Orca 플러그인 [`orca-plugins/question-panel`](orca-plugins/question-panel/README.md)은 마켓플레이스 밖이다.
 
@@ -58,14 +56,15 @@ Orca 플러그인 [`orca-plugins/question-panel`](orca-plugins/question-panel/RE
 - 스킬 복사본 맞추기(0.13.0): `~/.claude/skills/issue-track` 같은 손 복사본은 플러그인 갱신이 닿지 않아 낡아졌다. `update-plugins.py`가 로컬에 그 폴더가 있으면 설치된 판의 스킬 폴더를 통째로 맞추고(복사본에만 있는 파일은 지우지 않고 이름을 알림) `VERSION`을 적는다. `wait-ci.py`·`wait-deploy.py`는 불릴 때 자기 판이 설치된 플러그인 판보다 옛것이면 표준 오류에 한 줄 경고한다.
 - 에이전트 손 복사본 맞추기(0.15.0): 작업자를 띄울 때 플러그인이 아니라 `~/.claude/agents/<이름>.md` 손 복사본이 읽히는 기계가 있다. `update-plugins.py`가 그 폴더의 플러그인 에이전트와 같은 이름 파일을 설치된 판으로 맞추고, 다르면 덮기 전에 `<이름>.md.bak-<날짜>` 사본을 남기고 복사본에만 있던 줄을 찍는다. issue-track 이 깔리지 않은 기계에서는 스킬·에이전트 손 복사본 모두 로컬 마켓 클론을 원본으로 맞춘다(설정 키 `agent_copy`).
 - 이어달리기(0.19.0): 사슬 작업자가 한도 전 티켓 경계에서 끊고 `~/.cache/issue-track/<저장소>/<브랜치>/relay.md`(끝낸·남은 티켓, tip, 빨강 목록, 먼저 볼 것)를 쓰고 `worker_done` 끝줄에 `RELAY=<경로>`를 단다. `scripts/relay-next.py <경로>`가 남은 티켓이 비면 띄우지 않고, 워크트리 HEAD·브랜치가 인계와 다르면 멈추고, 맞으면 인계 파일+원래 지시서 경로만 담은 지시서로 같은 워크트리에 다음 작업자를 띄운다. `reference/relay.md`.
-- 작업자 보고 길 Orca 워커로(0.18.0): 기본 길이 `orca orchestration worker-start --spec-file`(지시서)·`send --type status`(PR 열림)·`worker_done --outcome succeeded|failed`(끝)이고 조율자 확인은 `worker-list`·`worker-read`. Orca 워커는 `--agent issue-worker`로 뜨지 않으므로 지시서에 「issue-track 순서대로」를 적고 워커는 그대로 따른다. switchboard 메일 길 안내는 0.20.1에서 걷었다.
-- 마켓에서 빠진 플러그인(0.17.0): `update-plugins.py`는 마켓 클론의 `marketplace.json`에 없는 플러그인의 설치(꺼진 옛 항목 등)에 갱신 명령을 보내지 않고 표에서 빼며, 기계마다 「마켓에 없어 건너뜀」 한 줄로 알린다. 설치 항목은 건드리지 않는다. 「옛 판으로 떠 있는 세션」 표는 뺐다: 세션 플러그인은 switchboard CLI 가 깔고 `switchboard plugin status`·`switchboard status`가 판을 말한다(`--no-sessions`는 받기만 한다).
+- 작업자 보고 길 Orca 워커로(0.18.0): 기본 길이 `orca orchestration worker-start --spec-file`(지시서)·`send --type status`(PR 열림)·`worker_done --outcome succeeded|failed`(끝)이고 조율자 확인은 `worker-list`·`worker-read`. Orca 워커는 `--agent issue-worker`로 뜨지 않으므로 지시서에 「issue-track 순서대로」를 적고 워커는 그대로 따른다.
+- 마켓에서 빠진 플러그인(0.17.0): `update-plugins.py`는 마켓 클론의 `marketplace.json`에 없는 플러그인의 설치(꺼진 옛 항목 등)에 갱신 명령을 보내지 않고 표에서 빼며, 기계마다 「마켓에 없어 건너뜀」 한 줄로 알린다. 설치 항목은 건드리지 않는다. 「옛 판으로 떠 있는 세션」 표는 뺐다(`--no-sessions`는 받기만 한다).
 - issue-worker 사슬 모드(0.14.0): 지시서가 이슈 여럿(차례 포함)과 공용 브랜치를 주면 이슈 사이에 PR·CI 대기 없이 차례로 구현하고 이슈마다 커밋을 따로 둔다(꼬리말에 이슈 번호, 기본 `Refs: #<번호>`). 합치는 방법과 PR 을 여는 때는 저장소 문서·지시서를 따르고, 정한 것이 없으면 끝에 PR 하나. 다시 시작하면 공용 브랜치의 꼬리말로 끝난 이슈를 세어 잇고, 끝 PR 의 검사가 사슬 커밋 탓에 붉으면 그 PR 에서 고친다. 둘 중 하나라도 없으면 기본 절차 그대로다.
 - 훅 `kill-guard`(PreToolUse·Bash, 0.12.0): 패턴으로 프로세스를 죽이는 명령은 같은 기계의 다른 세션·작업의 프로세스에도 걸려 거절한다. 띄울 때 `$!`로 PID를 받아 두고 그 PID로 죽이거나, `pgrep -af <패턴>`으로 먼저 보고 PID를 골라 `kill <PID>` 하라고 안내한다.
   - 거절: `pkill -f`·`pkill --full`(`-9f`·`-fl` 묶음 포함), `killall -r`·`--regexp`, 패턴 조회 결과를 곧장 kill에 넘기는 `pgrep -f … | xargs kill`·`kill $(pgrep -f …)`·`pgrep -f … | while read p; do kill $p; done`. `sudo`·`env`·경로가 붙어도 같다.
   - 통과: `kill <PID>`·`kill %1`·`kill $!`, `pkill -P <PID>`, `pkill -x <이름>`, `pgrep -af <패턴>`(조회만), 따옴표·주석·heredoc 안의 낱말.
   - 빠져나갈 길: 명령 앞에 `ISSUE_TRACK_ALLOW_PKILL=1`(또는 훅 프로세스 환경변수). 훅이 오류로 죽으면 통과.
 - 훅 `docker-guard`(PreToolUse·Bash, 0.20.0): 필터 없는 `docker ps -q/-aq` 를 kill·stop·rm·restart·pause·rmi 에 넘기는 꼴(`$(…)`·백틱·`| xargs`)과 `docker * prune` 을 막는다(2026-12-02 home 컨테이너 65개 종료 사고). `--filter`·이름·`compose -p` 로 좁힌 명령은 통과. kill-guard 와 같은 「기계 전체를 건드리는 명령 막기」 성격이라 issue-track 에 둔다.
+- 훅 `rerun-guard`(PreToolUse·Bash, 0.21.0): `gh run rerun`(`--failed`·`--job` 포함)과 Actions 재실행 API(`gh api …/rerun`·`rerun-failed-jobs`)를 거절한다. 실패 줄을 `gh run view <id> --log-failed`로 읽고, 흔들림이면 원인을 고치거나 이슈를 열어 올린다. 대표가 허락한 때만 명령에 `RERUN_OK=<대장 항목 번호>`를 적어 통과한다.
 - 시험: `python3 -m unittest discover -s plugins/issue-track/skills/issue-track/tests`, `node --test plugins/issue-track/tests`
 
 ### test-speed
