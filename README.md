@@ -24,14 +24,12 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 | [issue-track](#issue-track) | 0.21.0 | 스킬·에이전트·스크립트·훅 | GitHub 이슈를 작업자에게 맡기는 조율자 |
 | [test-speed](#test-speed) | 0.3.2 | 스킬 3 | 시험 시간 한도, 빠르고 안 흔들리는 E2E, 목 스택 화면 확인 |
 | [token-diet](#token-diet) | 0.2.0 | 훅 4·스킬 | 큰 파일 읽기·큰 heredoc·넓은 grep 막기, 작업자 토큰 규율 |
-| [context-cap](#context-cap) | 0.2.3 | 훅 | 세션 컨텍스트 상한 |
+| [context-cap](#context-cap) | 0.2.4 | 훅 | 세션 컨텍스트 상한 |
 | [leak-guard](#leak-guard) | 0.2.0 | 훅 | 공개 저장소로 나가는 비밀·금지어 차단 |
-| [root-cause](#root-cause) | 0.2.2 | 훅 | 근본 원인 줄 없는 수정·장애 보고 차단 |
+| [root-cause](#root-cause) | 0.3.0 | 훅 | 근본 원인 줄 없는 수정·장애 보고 차단 |
 | [harden](#harden) | 0.1.0 | 스킬 | 재발 방지 장치 고르기 |
 | [django-asgi](#django-asgi) | 0.1.1 | 스킬 | Django ASGI 성능·정합성 |
 | [security-recon](#security-recon) | 0.1.0 | 스킬 | 인가 받은 서버의 외부 보안 점검 |
-
-Orca 플러그인 [`orca-plugins/question-panel`](orca-plugins/question-panel/README.md)은 마켓플레이스 밖이다.
 
 ### issue-track
 
@@ -107,7 +105,7 @@ PreToolUse(Bash) 훅. 공개 저장소에서 `git commit`·`git push`·`gh pr cr
 | 훅 | 하는 일 |
 |---|---|
 | UserPromptSubmit `prompt.js` | 문제 신고 입력(오류·장애·실패·4xx/5xx·Traceback 등)에 「증상 → 직접 원인 → 근본 원인을 증거로, 답에 `근본 원인:` 줄」 문맥을 넣는다. 막지 않는다 |
-| PreToolUse(Bash) `gate.js` | `gh pr create`·`gh issue create`·`switchboard send`·`switchboard reply`가 수정·장애 보고로 보이는데 `근본 원인:` 줄이 없으면 막는다. 수정이 아니면 `근본 원인: 해당 없음 — <까닭>` |
+| PreToolUse(Bash) `gate.js` | `gh pr create`·`gh issue create`가 수정·장애 보고로 보이는데 `근본 원인:` 줄이 없으면 막는다. 수정이 아니면 `근본 원인: 해당 없음 — <까닭>` |
 
 사용자 신호 목록은 `ROOT_CAUSE_SIGNALS`(없으면 `~/.config/root-cause/signals.txt`), 끄기는 `ROOT_CAUSE_OFF=1`. 시험: `node --test plugins/root-cause/tests`
 
@@ -129,7 +127,6 @@ PreToolUse(Bash) 훅. 공개 저장소에서 `git commit`·`git push`·`gh pr cr
 .claude-plugin/marketplace.json   마켓플레이스 정의
 .github/workflows/ops-shared.yml  ops-shared 검사(아래)
 plugins/<이름>/                   플러그인(.claude-plugin/plugin.json, skills·agents·hooks·mcp)
-orca-plugins/question-panel/      Orca 플러그인(마켓플레이스 밖)
 ```
 
 ## 검사
