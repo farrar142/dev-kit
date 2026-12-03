@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """`automation-run.sh`(자동화 사전 확인 감싸개)를 고정한다.
 
-`python3 scripts/test_automation_run.py` 하나로 돈다. 진짜 git(임시 origin·체크아웃)과 가짜 switchboard 를 쓴다 —
-운영·실제 메일함에 닿지 않는다. 본 명령은 종료 코드만 흉내 내는 작은 스크립트다.
+`python3 scripts/test_automation_run.py` 하나로 돈다. 진짜 git(임시 origin·체크아웃)과 로컬 가짜 웹훅 서버를 쓴다 —
+운영·실제 오류 창구에 닿지 않는다. 본 명령은 종료 코드만 흉내 내는 작은 스크립트다.
 """
 
 from __future__ import annotations
@@ -12,23 +12,41 @@ import os
 import stat
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent / "automation-run.sh"
 
-FAKE_SWITCHBOARD = r'''#!/usr/bin/env python3
-import json, os, sys
-fake = os.environ["FAKE"]
-with open(os.path.join(fake, "switchboard.log"), "a") as log:
-    log.write(json.dumps({"argv": sys.argv[1:], "profile": os.environ.get("SWITCHBOARD_PROFILE")}, ensure_ascii=False) + "\n")
-if os.path.exists(os.path.join(fake, "switchboard-down")):
-    print("error: mailbox unreachable", file=sys.stderr)
-    sys.exit(1)
-print("#4400 " + sys.argv[sys.argv.index("--subject") + 1])
-print("a/b → c/d · pending")
-'''
+class FakeWebhook:
+    """오류 창구 대역 — 받은 요청을 모으고, `down` 이면 500 을 낸다."""
+
+    def __init__(self) -> None:
+        self.requests: list[dict[str, str]] = []
+        self.down = False
+        hook = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                raw = self.rfile.read(int(self.headers["Content-Length"]))
+                assert self.headers["Content-Type"] == "application/json"
+                hook.requests.append(json.loads(raw))
+                self.send_response(500 if hook.down else 200)
+                self.end_headers()
+
+            def log_message(self, format: str, *args: object) -> None:
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/hook/secret-token"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
 
 # 본 명령: 종료 코드는 파일 `rc`(없으면 0). 돈 자리의 HEAD 를 `ran.log` 에 남긴다.
 COMMAND = r'''#!/usr/bin/env bash
@@ -56,7 +74,8 @@ class AutomationRun(unittest.TestCase):
         root = Path(tmp.name)
         self.fake = root / "fake"
         self.fake.mkdir()
-        _write_exec(self.fake / "switchboard", FAKE_SWITCHBOARD)
+        self.hook = FakeWebhook()
+        self.addCleanup(self.hook.close)
         _write_exec(self.fake / "cmd.sh", COMMAND)
         self.origin = root / "origin.git"
         self.checkout = root / "checkout"
@@ -78,20 +97,19 @@ class AutomationRun(unittest.TestCase):
         _git(self.pusher, "push", "-q", "origin", "main")
         return _git(self.pusher, "rev-parse", "HEAD")
 
-    def run_script(self, *extra: str, repeat_secs: int = 3600, env_extra: dict[str, str] | None = None) -> subprocess.CompletedProcess:
-        env = {
+    def env(self, extra: dict[str, str] | None = None) -> dict[str, str]:
+        return {
             **os.environ,
             "FAKE": str(self.fake),
             "AUTOMATION_RUN_REPO": str(self.checkout),
             "AUTOMATION_RUN_STATE_DIR": str(self.state),
-            "AUTOMATION_RUN_REPEAT_SECS": str(repeat_secs),
-            "AUTOMATION_RUN_SWITCHBOARD": str(self.fake / "switchboard"),
-            "AUTOMATION_RUN_TO": "team/lead",
-            "AUTOMATION_RUN_PROFILE": "worker-profile",
-            "AUTOMATION_RUN_TASK": "ops-task",
-            **(env_extra or {}),
+            "ORCA_ERROR_BOT_WEBHOOK": self.hook.url,
+            "no_proxy": "127.0.0.1",
+            **(extra or {}),
         }
-        env.pop("SWITCHBOARD_PROFILE", None)
+
+    def run_script(self, *extra: str, repeat_secs: int = 3600, env_extra: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        env = self.env({"AUTOMATION_RUN_REPEAT_SECS": str(repeat_secs), **(env_extra or {})})
         return subprocess.run(
             ["bash", str(SCRIPT), "feedback-relay", *extra, "--", str(self.fake / "cmd.sh")],
             env=env, capture_output=True, text=True, timeout=30,
@@ -100,13 +118,8 @@ class AutomationRun(unittest.TestCase):
     def set_rc(self, rc: int) -> None:
         (self.fake / "rc").write_text(str(rc))
 
-    def mails(self) -> list[dict]:
-        log = self.fake / "switchboard.log"
-        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
-
-    def subject(self, mail: dict) -> str:
-        argv = mail["argv"]
-        return argv[argv.index("--subject") + 1]
+    def mails(self) -> list[dict[str, str]]:
+        return list(self.hook.requests)
 
     def ran(self) -> list[str]:
         log = self.fake / "ran.log"
@@ -133,11 +146,11 @@ class AutomationRun(unittest.TestCase):
         self.assertEqual(self.ran(), [])  # 묵은 코드로 본 명령을 돌리지 않는다
         mails = self.mails()
         self.assertEqual(len(mails), 1)
-        self.assertEqual(mails[0]["profile"], "worker-profile")
-        argv = mails[0]["argv"]
-        self.assertEqual(argv[argv.index("--to") + 1], "team/lead")
-        self.assertIn("feedback-relay", self.subject(mails[0]))
-        self.assertIn("커밋하지 않은 변경", argv[argv.index("--body") + 1])
+        self.assertEqual(mails[0]["source"], "automation-run")
+        self.assertEqual(mails[0]["name"], "feedback-relay")
+        self.assertTrue(mails[0]["host"])
+        self.assertIn("feedback-relay", mails[0]["subject"])
+        self.assertIn("커밋하지 않은 변경", mails[0]["body"])
 
     def test_checkout_ahead_of_origin_is_kept_and_reported(self) -> None:
         (self.checkout / "local.txt").write_text("다른 세션의 커밋")
@@ -157,7 +170,7 @@ class AutomationRun(unittest.TestCase):
         self.push_new_commit()
         self.assertEqual(self.run_script().returncode, 70)
         self.assertEqual(len(self.mails()), 1)
-        self.assertIn("갈라졌다", self.mails()[0]["argv"][self.mails()[0]["argv"].index("--body") + 1])
+        self.assertIn("갈라졌다", self.mails()[0]["body"])
 
     def test_checkout_off_main_is_reported(self) -> None:
         _git(self.checkout, "checkout", "-q", "-b", "other")
@@ -179,11 +192,8 @@ class AutomationRun(unittest.TestCase):
         self.assertEqual(self.mails(), [])
 
     def start_script(self, env_extra: dict[str, str]) -> subprocess.Popen:
-        env = {**os.environ, "FAKE": str(self.fake), "AUTOMATION_RUN_REPO": str(self.checkout),
-               "AUTOMATION_RUN_STATE_DIR": str(self.state), "AUTOMATION_RUN_SWITCHBOARD": str(self.fake / "switchboard"),
-               "AUTOMATION_RUN_TO": "team/lead", **env_extra}
         return subprocess.Popen(["bash", str(SCRIPT), "feedback-relay", "--", str(self.fake / "cmd.sh")],
-                                env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                env=self.env(env_extra), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
     def test_lock_wait_timeout_is_its_own_cause(self) -> None:
         import fcntl
@@ -194,7 +204,7 @@ class AutomationRun(unittest.TestCase):
         self.assertIn("잠금 대기 초과", res.stderr)
         mails = self.mails()
         self.assertEqual(len(mails), 1)
-        self.assertIn("잠금 대기 초과", self.subject(mails[0]))
+        self.assertIn("잠금 대기 초과", mails[0]["subject"])
         self.assertEqual(self.ran(), [])
 
     def test_lock_wait_timeout_with_mkdir_fallback(self) -> None:
@@ -244,7 +254,7 @@ class AutomationRun(unittest.TestCase):
         _git(self.checkout, "checkout", "-q", "--", "a.txt")
         self.assertEqual(self.run_script().returncode, 0)
         self.assertEqual(len(self.mails()), 3)
-        self.assertIn("회복", self.subject(self.mails()[2]))
+        self.assertIn("회복", self.mails()[2]["subject"])
         self.run_script()
         self.assertEqual(len(self.mails()), 3)
 
@@ -266,14 +276,13 @@ class AutomationRun(unittest.TestCase):
         self.assertEqual(self.run_script().returncode, 2)
         mails = self.mails()
         self.assertEqual(len(mails), 1)
-        argv = mails[0]["argv"]
-        self.assertIn("종료 코드 2", self.subject(mails[0]))
-        self.assertIn("표준오류 한 줄", argv[argv.index("--body") + 1])
+        self.assertIn("종료 코드 2", mails[0]["subject"])
+        self.assertIn("표준오류 한 줄", mails[0]["body"])
 
         self.set_rc(1)  # 회복 — 이제 제보 없음
         self.assertEqual(self.run_script().returncode, 1)
         self.assertEqual(len(self.mails()), 2)
-        self.assertIn("회복", self.subject(self.mails()[1]))
+        self.assertIn("회복", self.mails()[1]["subject"])
         self.assertEqual(self.run_script().returncode, 1)
         self.assertEqual(len(self.mails()), 2)
 
@@ -285,9 +294,7 @@ class AutomationRun(unittest.TestCase):
         self.assertEqual(len(self.mails()), 2)
 
     def test_missing_command_127_is_reported(self) -> None:
-        env = {**os.environ, "FAKE": str(self.fake), "AUTOMATION_RUN_REPO": str(self.checkout),
-               "AUTOMATION_RUN_STATE_DIR": str(self.state),
-               "AUTOMATION_RUN_SWITCHBOARD": str(self.fake / "switchboard"), "AUTOMATION_RUN_TO": "team/lead"}
+        env = self.env()
         result = subprocess.run(["bash", str(SCRIPT), "x", "--", str(self.fake / "없음.sh")],
                                 env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 127)
@@ -300,35 +307,31 @@ class AutomationRun(unittest.TestCase):
 
     def test_mail_failure_is_retried_next_run(self) -> None:
         self.set_rc(2)
-        (self.fake / "switchboard-down").touch()
-        self.assertEqual(self.run_script().returncode, 2)
-        (self.fake / "switchboard-down").unlink()
+        self.hook.down = True
+        first = self.run_script()
+        self.assertEqual(first.returncode, 2)
+        self.assertIn("알리지 못했다", first.stderr)
+        self.assertNotIn("secret-token", first.stdout + first.stderr)
+        self.hook.down = False
         self.run_script()
-        ok_mails = [m for m in self.mails()]
-        self.assertEqual(len(ok_mails), 2)  # 첫 시도(실패) + 다음 실행의 재시도
+        self.assertEqual(len(self.mails()), 2)  # 첫 시도(실패) + 다음 실행의 재시도
         self.run_script()
         self.assertEqual(len(self.mails()), 2)  # 보냈으니 더 안 보낸다
 
-    def test_address_arguments_override_environment(self) -> None:
+    def test_unreachable_webhook_never_prints_the_address(self) -> None:
         self.set_rc(2)
-        self.run_script("--to", "x/y", "--profile", "p2", "--task", "t2")
-        mail = self.mails()[0]
-        argv = mail["argv"]
-        self.assertEqual(mail["profile"], "p2")
-        self.assertEqual(argv[argv.index("--to") + 1], "x/y")
-        self.assertEqual(argv[argv.index("--task") + 1], "t2")
+        r = self.run_script(env_extra={"ORCA_ERROR_BOT_WEBHOOK": "http://127.0.0.1:1/hook/secret-token"})
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("알리지 못했다", r.stderr)
+        self.assertNotIn("secret-token", r.stdout + r.stderr)
+        self.assertFalse((self.state / "feedback-relay.state").exists())
 
     def test_without_an_address_nothing_is_sent_but_exit_code_survives(self) -> None:
         self.set_rc(2)
-        env = {**os.environ, "FAKE": str(self.fake), "AUTOMATION_RUN_REPO": str(self.checkout),
-               "AUTOMATION_RUN_STATE_DIR": str(self.state), "AUTOMATION_RUN_SWITCHBOARD": str(self.fake / "switchboard"), "AUTOMATION_RUN_TO": "team/lead"}
-        for k in ("AUTOMATION_RUN_TO", "AUTOMATION_RUN_PROFILE", "AUTOMATION_RUN_TASK"):
-            env.pop(k, None)
-        r = subprocess.run(["bash", str(SCRIPT), "x", "--", str(self.fake / "cmd.sh")],
-                           env=env, capture_output=True, text=True, timeout=30)
+        r = self.run_script(env_extra={"ORCA_ERROR_BOT_WEBHOOK": ""})
         self.assertEqual(r.returncode, 2)
         self.assertEqual(self.mails(), [])
-        self.assertIn("알릴 주소", r.stderr)
+        self.assertIn("ORCA_ERROR_BOT_WEBHOOK", r.stderr)
 
     def test_bad_arguments_exit_two(self) -> None:
         env = {**os.environ, "AUTOMATION_RUN_REPO": str(self.checkout)}
