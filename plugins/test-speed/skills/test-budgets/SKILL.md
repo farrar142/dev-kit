@@ -46,7 +46,7 @@ description: 시험 하나마다 시간 한도(로직 0.5초·백엔드 1초·E2
 7. **시험과 무관한 비싼 부수 작업은 시험에서만 끈다**(시도마다 문법 검사 프로세스를 띄우던 채점 시험 등).
 8. **타이머·주기·만료는 시험이 쥔다.** 시험 설정에서 최소로 두거나 가짜 시계·「한 번 돌기」 호출로 진행시킨다.
 
-시험 DB·캐시는 시험용으로 띄운다: Postgres `--tmpfs /var/lib/postgresql/data -c fsync=off -c synchronous_commit=off -c full_page_writes=off`, Redis `--save '' --appendonly no`.
+시험 DB·캐시는 시험용으로 띄운다: Postgres `--tmpfs /var/lib/postgresql/data -c fsync=off -c synchronous_commit=off -c full_page_writes=off`, MySQL `--tmpfs /var/lib/mysql --skip-log-bin --performance-schema=OFF --innodb-flush-log-at-trx-commit=0 --innodb-doublewrite=OFF`, Redis `--save '' --appendonly no`. 마이그레이션이 끝난 PGDATA 를 미리 구운 DB 이미지는 tmpfs 를 덮으면 자료가 사라지니 `-c` 설정만 준다.
 
 ## 넘는 시험을 고치는 순서
 

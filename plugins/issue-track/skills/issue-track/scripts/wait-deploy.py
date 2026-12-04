@@ -31,6 +31,8 @@ GitHub 길(기본 — 작업자 기계에 Jenkins 키를 두지 않는 경우):
     둘째 줄부터 실패한 workflow·잡 이름·URL과 `gh run view --log-failed` 끝부분이 붙는다.
 - 배포 상태가 실패면 첫 줄이 「<표지>… · <배포 sha 12자> · …」인 PR 댓글 본문을 덧붙인다(그 PR, 없으면 D를 만든 PR).
   표지: --comment-prefix → 환경변수 ISSUE_TRACK_DEPLOY_COMMENT_PREFIX → 기본 `배포 실패 — `.
+- 실행을 하나도 못 찾으면(Actions 조회가 빈 목록) --start-timeout으로 끝내지 않고 배포 커밋 상태를 --max-wait까지 기다린다.
+  그때까지 상태가 없으면 NO_BUILD.
 - 이 상태를 달기 전(라이브러리 반영 전)에 배포된 커밋은 상태가 없어 NO_BUILD로 끝난다.
 
 Jenkins 길(그런 CI를 쓰는 저장소용 — 자격이 있을 때. 이 길은 release workflow를 보지 않는다):
@@ -47,7 +49,7 @@ Jenkins 길(그런 CI를 쓰는 저장소용 — 자격이 있을 때. 이 길�
   - 3 TIMEOUT: 빌드는 시작됐지만 --timeout 분(기본 30) 안에 안 끝났거나, 배포 상태 없이 workflow만
     --max-wait 분(기본 90)을 넘겼다.
   - 4 GONE: PR·Jenkins·GitHub를 조회하지 못하거나 PR이 아직 병합되지 않았다.
-  - 5 NO_BUILD: 기준 시각 뒤(workflow가 끝난 뒤부터) --start-timeout 분(기본 10) 안에 빌드(상태)가 생기지 않았다
+  - 5 NO_BUILD: 기준 시각 뒤(workflow가 끝난 뒤부터) --start-timeout 분(기본 10) 안에 빌드(상태)가 생기지 않았다. 실행을 하나도 못 찾았으면 --max-wait 분 뒤
     (웹훅 누락·잡 이름 오류일 수 있다 — 고치지 말고 보고한다).
 
 배경으로 돌린다(Bash run_in_background). 돌고 있는 동안에는 아무것도 찍지 않는다.
@@ -132,17 +134,18 @@ FAIL_RUN = {"failure", "cancelled", "timed_out", "startup_failure", "action_requ
 
 
 def pre_deploy_runs(repo, shas, workflow):
-    """(진행 중 실행 수, 실패로 끝난 실행들 [(sha, run)]). 실행이 없으면 (0, [])."""
-    active, failed = 0, []
+    """(진행 중 실행 수, 실패로 끝난 실행들 [(sha, run)], 실행이 하나라도 보였나). 실행이 없으면 (0, [], False)."""
+    active, failed, found = 0, [], False
     for sha in shas:
         for r in commit_runs(repo, sha):
             if workflow and r["name"] != workflow:
                 continue
+            found = True
             if r["status"] != "completed":
                 active += 1
             elif r["conclusion"] in FAIL_RUN:
                 failed.append((sha, r))
-    return active, failed
+    return active, failed, found
 
 
 def failure_comment(repo, prs, sha, prefix):
@@ -188,6 +191,7 @@ def wait_github(a, pr):
     max_deadline = t0 + a.max_wait * 60
     deadline = None
     errors = 0
+    ran = False  # 실행을 한 번이라도 봤나
     while True:
         try:
             sha, st, seen = deployed_commit(repo, merge_sha, base, a.status_context)
@@ -215,7 +219,8 @@ def wait_github(a, pr):
                 print(f"TIMEOUT {line} — 고치지 말고 「배포 멈춤」으로 보고한다")
                 return 3
         else:
-            active, failed = pre_deploy_runs(repo, seen, a.workflow)
+            active, failed, found = pre_deploy_runs(repo, seen, a.workflow)
+            ran = ran or found
             if active:
                 start_deadline = time.time() + a.start_timeout * 60  # release workflow가 도는 동안은 시계를 세지 않는다
             elif failed:
@@ -225,12 +230,14 @@ def wait_github(a, pr):
                       f"workflow {run['name']!r} (잡: {jobs}, 커밋 {fsha[:12]}) {run['url']}")
                 print(actions_excerpt(run["url"]))
                 return 1
-            if time.time() > max_deadline:
+            if ran and time.time() > max_deadline:
                 print(f"TIMEOUT {name}: PR #{pr} 병합 커밋 {merge_sha[:12]} 뒤 {a.max_wait:g}분이 지나도록 배포 상태가 없다"
                       f"{' (release workflow가 아직 도는 중)' if active else ''} — 고치지 말고 「배포 멈춤」으로 보고한다")
                 return 3
-            if not active and time.time() > start_deadline:
-                print(f"NO_BUILD {name}: PR #{pr} 병합 커밋 {merge_sha[:12]}(과 뒤 커밋)에 {a.start_timeout:g}분 안에 배포 상태가 생기지 않았다 — 고치지 말고 보고한다")
+            # 실행을 못 찾은 것은 「빌드 없음」의 증거가 아니다(조회가 비어도 배포는 돈다). 커밋 상태를 --max-wait까지 기다린다.
+            if not active and time.time() > (start_deadline if ran else max_deadline):
+                waited = a.start_timeout if ran else a.max_wait
+                print(f"NO_BUILD {name}: PR #{pr} 병합 커밋 {merge_sha[:12]}(과 뒤 커밋)에 {waited:g}분 안에 배포 상태가 생기지 않았다 — 고치지 말고 보고한다")
                 return 5
         time.sleep(a.interval)
 
