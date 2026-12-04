@@ -22,7 +22,7 @@ ASK_PATTERNS = {
     "마이그레이션": [r"(^|/)migrations?/", r"(^|/)alembic/versions/", r"\.sql$"],
     "compose": [r"(^|/)(docker-)?compose[^/]*\.ya?ml$"],
     "Dockerfile": [r"(^|/)dockerfile[^/]*$", r"\.dockerfile$"],
-    "배포 스크립트": [r"(^|/)[^/]*deploy[^/]*\.(sh|py|ps1|js|mjs|ts|ya?ml)$", r"(^|/)(deploy|ops)/",
+    "배포 스크립트": [r"(^|/)(?!wait[-_]|test[-_])[^/]*deploy[^/]*\.(sh|py|ps1|js|mjs|ts|ya?ml)$", r"(^|/)(deploy|ops)/",
                 r"(^|/)\.github/workflows/[^/]*release[^/]*$"],
     "Jenkinsfile": [r"(^|/)jenkinsfile[^/]*$"],
     ".env 예시": [r"(^|/)\.env[^/]*$", r"\.env\.(example|sample|template)$"],

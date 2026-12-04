@@ -35,7 +35,7 @@ class MergeGate(unittest.TestCase):
         return code, [c for c in calls if c[:2] == ("pr", "merge")]
 
     def test_plain_change_merges(self):
-        code, merges = self.run_gate(["src/app.py", "docs/deploy.md", "src/environment.ts"])
+        code, merges = self.run_gate(["src/app.py", "docs/deploy.md", "src/environment.ts", "scripts/wait-deploy.py", "tests/test_deploy.py"])
         self.assertEqual(code, 0)
         self.assertIn("--squash", merges[0])
         self.assertIn("abc", merges[0])
