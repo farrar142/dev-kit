@@ -1,0 +1,31 @@
+name: issue-track
+
+on:
+  pull_request:
+    paths:
+      - plugins/issue-track/**
+      - .github/workflows/issue-track.yml
+  push:
+    branches: [main]
+    paths:
+      - plugins/issue-track/**
+      - .github/workflows/issue-track.yml
+
+permissions:
+  contents: read
+
+jobs:
+  issue-track:
+    name: issue-track
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: 훅 시험
+        run: |
+          for t in plugins/issue-track/tests/*.test.js; do
+            echo "== $t"
+            node "$t" || exit 1
+          done
+      - name: 스크립트 unittest
+        run: python3 -m unittest discover -s plugins/issue-track/skills/issue-track/tests -v

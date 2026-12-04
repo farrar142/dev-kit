@@ -28,6 +28,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/chain-pr-guard.js\"",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/done-ci-guard.js\"",
+            "timeout": 60
           }
         ]
       }

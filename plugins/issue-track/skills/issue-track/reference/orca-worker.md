@@ -28,4 +28,5 @@ orca orchestration send --from <세션 ID> --type worker_done --subject '<짧은
 ```
 
 - 세션 ID·T·D는 프리앰블의 값을 그대로 쓴다. 일을 못 끝냈으면 `--outcome failed`. 실패를 본문에만 적지 않는다.
+- 열린 PR 의 검사가 돌거나 빨가면 `done-ci-guard` 훅이 `worker_done` 을 막는다. `wait-ci.py` 결과를 받은 뒤 보낸다.
 - `worker_done`은 한 번만 보낸다. 보낸 뒤 성공 출력을 확인하고, 실패하면 출력이 알려 주는 복구대로 한다. 마지막 메시지에도 같은 보고를 남긴다.
