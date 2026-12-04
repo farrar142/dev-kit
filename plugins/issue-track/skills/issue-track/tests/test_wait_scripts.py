@@ -401,7 +401,7 @@ LATER = "d" * 40
 class WaitDeployGithub(unittest.TestCase):
     """Jenkins 자격이 없을 때: PR 병합 커밋(또는 뒤 커밋)의 배포 커밋 상태(기본 이름 deploy)를 기다린다."""
 
-    def run_gh(self, statuses, extra=(), compare=(), comments=(), auth=None, jenkins=None, argv=None, ctx="deploy", env=None, runs=None):
+    def run_gh(self, statuses, extra=(), compare=(), comments=(), auth=None, jenkins=None, argv=None, ctx="deploy", env=None, runs=None, production=None):
         """statuses: {sha: [조회마다 차례로 돌려줄 state 또는 None …]} (마지막 것 반복).
         runs: {sha: [조회마다 차례로 돌려줄 실행 목록 [(name, status, conclusion) …] …]} (마지막 것 반복). 없으면 실행 0개."""
         clock = Clock()
@@ -433,6 +433,10 @@ class WaitDeployGithub(unittest.TestCase):
                 return json.dumps({"workflow_runs": [{"id": 900 + i, "name": n, "status": stt, "conclusion": c,
                                                       "html_url": f"https://github.com/o/r/actions/runs/{900 + i}"}
                                                      for i, (n, stt, c) in enumerate(rcur.get(sha, []))]})
+            if path.endswith("...production"):
+                if production is None:
+                    raise RuntimeError("404")
+                return json.dumps({"status": "ahead", "commits": [{"sha": s} for s in production]})
             if "/compare/" in path:
                 return json.dumps({"commits": [{"sha": s} for s in compare]})
             if path.endswith("/pulls"):
