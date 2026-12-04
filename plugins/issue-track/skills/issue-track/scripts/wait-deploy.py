@@ -13,6 +13,9 @@
 자격이 있어도 Jenkins가 401·403을 내거나 연결되지 않거나 기본 URL을 모르면(토큰을 폐기한 뒤 환경에 남은 옛 값 등)
 표준 오류에 경고 한 줄을 찍고 --pr이 있으면 GitHub 길로 간다(--since뿐이면 GONE).
 
+커밋 상태는 두 길 모두 성공·실패 신호다: Jenkins 길도 --pr이 있으면 빌드가 끝나기 전까지 배포 커밋 상태를 같이 읽는다.
+M..기준 브랜치에 상태가 없으면 M을 포함한 `production` 브랜치의 커밋도 본다.
+
 GitHub 길(기본 — 작업자 기계에 Jenkins 키를 두지 않는 경우):
 - 배포 잡이 기준 브랜치 커밋에 다는 GitHub 커밋 상태(시작 pending, 끝 success|failure)를
   `gh api repos/<o>/<r>/commits/<sha>/status`로 기다린다. --job은 받되 쓰지 않는다. --since만으로는 못 간다(GONE).
@@ -127,7 +130,50 @@ def deployed_commit(repo, merge_sha, base, context):
         st = deploy_state(repo, c["sha"], context)
         if st:
             return c["sha"], st, seen
+    for sha in production_commits(repo, merge_sha, base):
+        if sha in seen:
+            continue
+        st = deploy_state(repo, sha, context)
+        if st:
+            return sha, st, seen
     return None, None, seen
+
+
+def production_commits(repo, merge_sha, base):
+    """M을 포함한 `production` 브랜치의 M 뒤 커밋(끝부터). 브랜치가 없거나 M이 안 실렸으면 []."""
+    if base == "production":
+        return []
+    try:
+        d = json.loads(gh("api", f"repos/{repo}/compare/{merge_sha}...production"))
+    except Exception:
+        return []
+    if d.get("status") in ("behind", "diverged"):
+        return []
+    return [c["sha"] for c in d.get("commits") or []][::-1][:DESCENDANTS]
+
+
+def pr_deploy_status(a, pr):
+    """Jenkins 길에서 같이 읽는 배포 커밋 상태 (sha, 상태, 저장소) 또는 None. 못 읽으면 None(Jenkins 판정을 막지 않는다)."""
+    try:
+        d = pr_info(pr, a.repo)
+        repo = repo_of(d, a.repo)
+        sha, st, _ = deployed_commit(repo, d["mergeCommit"]["oid"], d.get("baseRefName") or "main", a.status_context)
+    except Exception:
+        return None
+    return (sha, st, repo) if st else None
+
+
+def report_status(a, pr, repo, sha, st, line):
+    """끝난 상태면 결과를 찍고 종료 코드, 아직이면 None."""
+    if st["state"] == "success":
+        print("SUCCESS " + line)
+        return 0
+    if st["state"] in ("failure", "error"):
+        print("FAILURE " + line)
+        prs = [int(pr)] + [n for n in prs_of(repo, sha) if n != int(pr)]
+        print(failure_comment(repo, prs, sha, a.comment_prefix) or "(배포 실패 댓글 없음 — PR을 못 찾았거나 댓글을 못 달았다)")
+        return 1
+    return None
 
 
 FAIL_RUN = {"failure", "cancelled", "timed_out", "startup_failure", "action_required"}
@@ -207,14 +253,9 @@ def wait_github(a, pr):
             deadline = deadline or time.time() + a.timeout * 60
             via = "" if sha == merge_sha else f" (PR #{pr} 병합 커밋 {merge_sha[:12]} 뒤 커밋이 배포됨)"
             line = f"{name} {build_no(st['description'])} {sha[:12]} — {st['description']}{via}"
-            if st["state"] == "success":
-                print("SUCCESS " + line)
-                return 0
-            if st["state"] in ("failure", "error"):
-                print("FAILURE " + line)
-                prs = [int(pr)] + [n for n in prs_of(repo, sha) if n != int(pr)]
-                print(failure_comment(repo, prs, sha, a.comment_prefix) or "(배포 실패 댓글 없음 — PR을 못 찾았거나 댓글을 못 달았다)")
-                return 1
+            code = report_status(a, pr, repo, sha, st, line)
+            if code is not None:
+                return code
             if time.time() > deadline:
                 print(f"TIMEOUT {line} — 고치지 말고 「배포 멈춤」으로 보고한다")
                 return 3
@@ -310,6 +351,20 @@ def main(argv=None):
                 return 4
             time.sleep(a.interval)
             continue
+        done = build and not build.get("building") and build.get("result")
+        found = pr_deploy_status(a, a.pr) if a.pr and not done else None
+        if found:
+            sha, st, repo = found
+            code = report_status(a, a.pr, repo, sha, st, f"{repo} {a.status_context} {sha[:12]} — {st['description']}")
+            if code is not None:
+                return code
+            deadline = deadline or time.time() + a.timeout * 60
+            if not build:
+                if time.time() > deadline:
+                    print(f"TIMEOUT {a.job} {sha[:12]} 커밋 상태 pending — 고치지 말고 「배포 멈춤」으로 보고한다")
+                    return 3
+                time.sleep(a.interval)
+                continue
         if build:
             deadline = deadline or time.time() + a.timeout * 60
             if not build.get("building") and build.get("result"):

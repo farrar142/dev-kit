@@ -23,6 +23,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/rerun-guard.js\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/chain-pr-guard.js\"",
+            "timeout": 60
           }
         ]
       }

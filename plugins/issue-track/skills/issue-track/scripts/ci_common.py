@@ -123,7 +123,7 @@ def gh(*args):
 
 def deploy_state(repo, sha, context):
     """그 커밋의 커밋 상태 중 context가 맞는 최신 것 {state, description} 또는 None."""
-    d = json.loads(gh("api", f"repos/{repo}/commits/{sha}/status"))
+    d = json.loads(gh("api", f"repos/{repo}/commits/{sha}/status?per_page=100"))
     return next(({"state": s.get("state"), "description": s.get("description") or ""}
                  for s in d.get("statuses") or [] if s.get("context") == context), None)
 
