@@ -508,9 +508,15 @@ class WaitDeployGithub(unittest.TestCase):
         code, out = self.run_gh({MERGE: ["success"]}, runs={MERGE: [[("docs", "completed", "failure")]]})
         self.assertEqual(code, 0, out)
 
-    def test_no_runs_behaves_as_before(self):
-        code, out = self.run_gh({MERGE: [None]}, ["--start-timeout", "1"])
+    def test_no_runs_found_keeps_waiting_for_deploy_status(self):
+        # run 조회가 빈 목록이어도 --start-timeout 뒤에 달린 배포 상태를 잡는다.
+        code, out = self.run_gh({MERGE: [None] * 8 + ["success"]}, ["--start-timeout", "1", "--interval", "20"])
+        self.assertEqual(code, 0, out)
+
+    def test_no_runs_and_no_status_is_no_build_at_max_wait(self):
+        code, out = self.run_gh({MERGE: [None]}, ["--start-timeout", "1", "--max-wait", "3", "--interval", "20"])
         self.assertEqual(code, 5, out)
+        self.assertIn("3분", out)
 
     def test_status_context_default_env_and_argument(self):
         code, out = self.run_gh({MERGE: ["success"]}, ["--start-timeout", "1"], ctx="team/deploy")
