@@ -23,7 +23,7 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 |---|---|---|---|
 | [issue-track](#issue-track) | 0.21.3 | 스킬·에이전트·스크립트·훅 | GitHub 이슈를 작업자에게 맡기는 조율자 |
 | [test-speed](#test-speed) | 0.3.3 | 스킬 3 | 시험 시간 한도, 빠르고 안 흔들리는 E2E, 목 스택 화면 확인 |
-| [token-diet](#token-diet) | 0.2.0 | 훅 4·스킬 | 큰 파일 읽기·큰 heredoc·넓은 grep 막기, 작업자 토큰 규율 |
+| [token-diet](#token-diet) | 0.2.1 | 훅 4·스킬 | 큰 파일 읽기·큰 heredoc·넓은 grep 막기, 작업자 토큰 규율 |
 | [context-cap](#context-cap) | 0.2.4 | 훅 | 세션 컨텍스트 상한 |
 | [leak-guard](#leak-guard) | 0.2.0 | 훅 | 공개 저장소로 나가는 비밀·금지어 차단 |
 | [root-cause](#root-cause) | 0.3.0 | 훅 | 근본 원인 줄 없는 수정·장애 보고 차단 |
