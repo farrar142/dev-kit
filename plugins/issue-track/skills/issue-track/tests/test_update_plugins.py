@@ -129,6 +129,7 @@ class SkillCopy(unittest.TestCase):
             src, dst = os.path.join(t, "cache", "issue-track", "0.8.0", "skills", "issue-track"), os.path.join(t, "copy")
             write(src, "scripts/wait-ci.py", "v8")
             write(dst, "scripts/wait-ci.py", "v1")
+            write(t, "cache/issue-track/0.7.0/skills/issue-track/scripts/wait-ci.py", "v1")
             write(dst, "scripts/worker-stats.py", "mine")
             e = inst("issue-track@kit", "0.7.0")
             e["installPath"] = os.path.join(t, "cache", "issue-track", "0.8.0")
@@ -147,7 +148,7 @@ class SkillCopy(unittest.TestCase):
 
 
 class AgentCopy(unittest.TestCase):
-    def test_sync_overwrites_only_existing_names_and_keeps_backup_with_copy_only_lines(self):
+    def test_sync_overwrites_only_existing_names_and_keeps_backup(self):
         with tempfile.TemporaryDirectory() as t:
             src, dst = os.path.join(t, "src"), os.path.join(t, "dst")
             write(src, "issue-worker.md", "a\nnew rule\n")
@@ -161,8 +162,6 @@ class AgentCopy(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(dst, "other.md")))  # 없는 이름은 만들지 않는다
             text = "\n".join(lines)
             self.assertIn("errand.md: 이미 같다", text)
-            self.assertIn("복사본에만 있던 줄 1개", text)
-            self.assertIn("my local rule", text)
             write(dst, "issue-worker.md", "again\n")
             up.sync_agent_copies(src, dst, "20261121")
             self.assertTrue(os.path.exists(os.path.join(dst, "issue-worker.md.bak-20261121-2")))  # 사본을 덮지 않는다
@@ -173,6 +172,7 @@ class AgentCopy(unittest.TestCase):
             write(root, "agents/issue-worker.md", "chain mode\n")
             agents = os.path.join(t, "agents")
             write(agents, "issue-worker.md", "old\n")
+            write(t, "cache/issue-track/0.7.0/agents/issue-worker.md", "old\n")
             e = inst("issue-track@kit", "0.8.0")
             e["installPath"] = root
             fake = FakeMachines({"local": [e]}, LATEST)
@@ -191,8 +191,8 @@ class AgentCopy(unittest.TestCase):
             write(clone, "plugins/issue-track/skills/issue-track/SKILL.md", "v9")
             write(clone, "plugins/issue-track/agents/issue-worker.md", "v9 agent")
             copy, agents = os.path.join(t, "copy"), os.path.join(t, "agents")
-            write(copy, "SKILL.md", "v1")
-            write(agents, "issue-worker.md", "v1 agent")
+            write(copy, "SKILL.md", "v9")
+            write(agents, "issue-worker.md", "")
             fake = FakeMachines({"local": [inst("sample-plugin@kit", "0.9.0")]}, LATEST, markets={"local": clone})
             code, out = run_main(fake, ["--local-only", "--no-sessions"],
                                  {"update": {"marketplace": "kit", "skill_copy": copy, "agent_copy": agents}})
@@ -201,6 +201,48 @@ class AgentCopy(unittest.TestCase):
             self.assertEqual(open(os.path.join(agents, "issue-worker.md")).read(), "v9 agent")
             self.assertIn("마켓 클론", out)
             self.assertNotIn("건너뛴다", out)
+
+
+class CopyOnlyLines(unittest.TestCase):
+    def run_copy(self, t, skill_text, agent_text):
+        root = os.path.join(t, "cache", "issue-track", "0.8.0")
+        write(root, "skills/issue-track/SKILL.md", "a\nnew\n")
+        write(root, "skills/issue-track/extra.py", "x\n")
+        write(root, "agents/issue-worker.md", "a\nnew\n")
+        write(t, "cache/issue-track/0.7.0/skills/issue-track/SKILL.md", "a\nold\n")
+        write(t, "cache/issue-track/0.7.0/agents/issue-worker.md", "a\nold\n")
+        self.copy, self.agents = os.path.join(t, "copy"), os.path.join(t, "agents")
+        write(self.copy, "SKILL.md", skill_text)
+        write(self.agents, "issue-worker.md", agent_text)
+        e = inst("issue-track@kit", "0.8.0")
+        e["installPath"] = root
+        fake = FakeMachines({"local": [e]}, LATEST)
+        return run_main(fake, ["--local-only"],
+                        {"update": {"marketplace": "kit", "skill_copy": self.copy, "agent_copy": self.agents}})
+
+    def read(self, d, name):
+        with open(os.path.join(d, name), encoding="utf-8") as f:
+            return f.read()
+
+    def test_copy_only_lines_stop_every_copy_write_and_print_all_lines(self):
+        mine = "".join(f"mine {n}\n" for n in range(8))
+        for skill, agent in (("a\n" + mine, "a\nold\n"), ("a\nold\n", "a\n" + mine)):
+            with tempfile.TemporaryDirectory() as t:
+                code, out = self.run_copy(t, skill, agent)
+                self.assertEqual(code, 1, out)
+                self.assertIn("mine 0", out)
+                self.assertIn("mine 7", out)
+                self.assertEqual(self.read(self.copy, "SKILL.md"), skill)
+                self.assertEqual(self.read(self.agents, "issue-worker.md"), agent)
+                self.assertEqual(sorted(os.listdir(self.copy)), ["SKILL.md"])
+                self.assertEqual(os.listdir(self.agents), ["issue-worker.md"])
+
+    def test_lines_from_an_older_plugin_version_are_overwritten(self):
+        with tempfile.TemporaryDirectory() as t:
+            code, out = self.run_copy(t, "a\nold\n", "a\nold\n")
+            self.assertEqual(code, 0, out)
+            self.assertEqual(self.read(self.copy, "SKILL.md"), "a\nnew\n")
+            self.assertEqual(self.read(self.agents, "issue-worker.md"), "a\nnew\n")
 
 
 class UpdatePlugins(unittest.TestCase):
