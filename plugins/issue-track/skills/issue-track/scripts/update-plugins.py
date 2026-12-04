@@ -22,7 +22,10 @@ powershell은 `ssh <별칭> "Set-Location -LiteralPath '<폴더>' -ErrorAction S
 설정: ~/.config/dev-kit/issue-track.json(환경변수 DEV_KIT_CONFIG로 바꾼다)의 update 절.
 예시는 이 스킬 폴더의 issue-track.example.json.
 
-종료 코드: 0 모든 설치가 최신 / 1 기계·갱신 명령 실패 또는 최신보다 옛 판이 남음 / 2 설정 오류(마켓 이름 없음 등).
+로컬 손 복사본(skill_copy·agent_copy)에만 있는 줄(원본에도 캐시의 옛 판에도 없는 줄)이 있으면 복사본을 하나도 덮지 않고
+그 줄을 모두 찍는다.
+
+종료 코드: 0 모든 설치가 최신 / 1 기계·갱신 명령 실패, 최신보다 옛 판이 남음, 또는 손 복사본을 덮지 않고 멈춤 / 2 설정 오류(마켓 이름 없음 등).
 """
 from __future__ import annotations
 
@@ -417,7 +420,7 @@ def _backup_path(path: str, today: str) -> str:
 
 def sync_agent_copies(src_dir: str, dst_dir: str, today: str) -> list[str]:
     """플러그인 agents/*.md 중 dst_dir에 같은 이름이 있는 것만 맞춘다(없는 파일은 만들지 않는다).
-    다르면 덮기 전에 <이름>.bak-<날짜> 사본을 남기고, 복사본에만 있던 줄을 알린다. 반환: 결과 줄."""
+    다르면 덮기 전에 <이름>.bak-<날짜> 사본을 남긴다. 반환: 결과 줄."""
     out: list[str] = []
     if not os.path.isdir(src_dir) or not os.path.isdir(dst_dir):
         return out
@@ -432,13 +435,39 @@ def sync_agent_copies(src_dir: str, dst_dir: str, today: str) -> list[str]:
         bak = _backup_path(d, today)
         shutil.copyfile(d, bak)
         shutil.copyfile(s, d)
-        src_lines = set(new.decode("utf-8", "replace").splitlines())
-        only = [ln for ln in old.decode("utf-8", "replace").splitlines() if ln.strip() and ln not in src_lines]
         line = f"{name}: 맞춤(옛 복사본 → {os.path.basename(bak)})"
-        if only:
-            line += f", 복사본에만 있던 줄 {len(only)}개 — 플러그인에 들일 것인지 사본에서 확인:"
-            line += "".join(f"\n    {ln.strip()[:100]}" for ln in only[:5])
         out.append(line)
+    return out
+
+
+def past_versions(root: str) -> list[str]:
+    """플러그인 캐시(<캐시>/<이름>/<판>)에서 root 말고 남은 다른 판 폴더. 마켓 클론이면 없다."""
+    parent, me = os.path.split(os.path.normpath(root))
+    if version_tuple(me) is None:
+        return []
+    return [os.path.join(parent, n) for n in sorted(os.listdir(parent)) if n != me and version_tuple(n) is not None]
+
+
+def _lines(path: str) -> list[str]:
+    if not os.path.isfile(path):
+        return []
+    with open(path, "rb") as f:
+        return f.read().decode("utf-8", "replace").splitlines()
+
+
+def copy_only_lines(src: str, dst: str, rels: list[str], past: list[str]) -> list[tuple[str, list[str]]]:
+    """덮어쓸 dst 파일에서 원본 src에도, 옛 판 폴더 past에도 없는 줄 = 복사본에서 손으로 쓴 줄."""
+    out: list[tuple[str, list[str]]] = []
+    for rel in rels:
+        old = _lines(os.path.join(dst, rel))
+        known = set(_lines(os.path.join(src, rel)))
+        if all(ln in known for ln in old):
+            continue
+        for p in past:
+            known.update(_lines(os.path.join(p, rel)))
+        only = [ln for ln in old if ln.strip() and ln not in known]
+        if only:
+            out.append((os.path.join(dst, rel), only))
     return out
 
 
@@ -490,24 +519,41 @@ def copy_source(run: Runner, report: "MachineReport", market: str) -> tuple[str,
 
 
 def sync_local_copy(run: Runner, report: "MachineReport", cfg: UpdateConfig, market: str,
-                    today: str) -> str | None:
+                    today: str) -> tuple[str | None, bool]:
     """로컬 기계의 손 복사본(스킬 폴더, 사용자 agents/의 같은 이름 에이전트)을 설치된 판에 맞추고 결과 줄을 돌려준다.
-    플러그인이 깔리지 않았으면 로컬 마켓 클론을 원본으로 쓴다. 손 복사본이 하나도 없으면 None.
+    플러그인이 깔리지 않았으면 로컬 마켓 클론을 원본으로 쓴다. 손 복사본이 하나도 없으면 (None, False).
+    복사본에만 있는 줄이 있으면 아무것도 쓰지 않고 그 줄을 알리며 (결과 줄, True)를 돌려준다.
     (복사본 폴더는 기계끼리 동기화되므로 원격 기계는 따로 하지 않는다.)"""
     dst = skill_copy_dir(cfg)
     adir = agent_copy_dir(cfg)
     has_skill = os.path.isdir(dst)
     has_agent = os.path.isdir(adir)
     if not has_skill and not has_agent:
-        return None
+        return None, False
     found = copy_source(run, report, market)
     if not found:
         if not has_skill:
-            return None
-        return f"스킬 복사본 {dst}: 설치된 {COPY_PLUGIN}도 마켓 클론도 못 찾아 건너뛴다"
+            return None, False
+        return f"스킬 복사본 {dst}: 설치된 {COPY_PLUGIN}도 마켓 클론도 못 찾아 건너뛴다", False
     root, version, where = found
     lines: list[str] = []
     src = os.path.join(root, "skills", COPY_PLUGIN)
+    agent_src = os.path.join(root, "agents")
+    try:
+        past = past_versions(root)
+        mine: list[tuple[str, list[str]]] = []
+        if has_skill and os.path.isdir(src):
+            mine += copy_only_lines(src, dst, _files(src), [os.path.join(p, "skills", COPY_PLUGIN) for p in past])
+        if has_agent and os.path.isdir(agent_src):
+            names = [n for n in sorted(os.listdir(agent_src)) if n.endswith(".md")]
+            mine += copy_only_lines(agent_src, adir, names, [os.path.join(p, "agents") for p in past])
+    except OSError as e:
+        return f"손 복사본: 비교하지 못해 덮지 않았다({e})", True
+    if mine:
+        head = (f"손 복사본을 덮지 않고 멈췄다: 복사본에만 있는 줄이 있다({version} 판, {where}). "
+                "그 줄을 플러그인에 들이거나 복사본에서 지운 뒤 다시 돌린다.")
+        body = [f"  {path} ({len(only)}줄)" + "".join(f"\n    {ln}" for ln in only) for path, only in mine]
+        return "\n".join([head, *body]), True
     if has_skill:
         if not os.path.isdir(src):
             lines.append(f"스킬 복사본 {dst}: {where}({root})에 스킬 폴더가 없어 건너뛴다")
@@ -522,12 +568,12 @@ def sync_local_copy(run: Runner, report: "MachineReport", cfg: UpdateConfig, mar
             except OSError as e:
                 lines.append(f"스킬 복사본 {dst}: 맞추지 못했다({e})")
     try:
-        agents = sync_agent_copies(os.path.join(root, "agents"), adir, today)
+        agents = sync_agent_copies(agent_src, adir, today)
     except OSError as e:
         agents = [f"맞추지 못했다({e})"]
     if agents:
         lines.append(f"에이전트 복사본 {adir}: {version} 판({where})\n" + "\n".join(f"  {a}" for a in agents))
-    return "\n".join(lines) or None
+    return "\n".join(lines) or None, False
 
 
 TABLE_HEADER = ["기계", "플러그인", "범위", "폴더", "판", "최신", "상태"]
@@ -618,11 +664,11 @@ def main(argv: list[str] | None = None, run: Runner = run_cmd) -> int:
             where = f"{i['scope']}:{folder_name(i['projectPath'])}" if i["projectPath"] else i["scope"]
             print(f"- {host} {plugin_name(i)} ({where}) {i['version']}")
 
-    copy_line = sync_local_copy(run, reports[0], cfg, market, datetime.now().strftime("%Y%m%d"))
+    copy_line, blocked = sync_local_copy(run, reports[0], cfg, market, datetime.now().strftime("%Y%m%d"))
     if copy_line:
         print("\n" + copy_line)
 
-    bad = bool(stale) or any(r.error or r.failed for r in reports)
+    bad = blocked or bool(stale) or any(r.error or r.failed for r in reports)
     return 1 if bad else 0
 
 
