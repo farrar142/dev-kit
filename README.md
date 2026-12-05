@@ -21,7 +21,7 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 
 | 플러그인 | 판 | 종류 | 하는 일 |
 |---|---|---|---|
-| [issue-track](#issue-track) | 0.23.1 | 스킬·에이전트·스크립트·훅 | GitHub 이슈를 작업자에게 맡기는 조율자 |
+| [issue-track](#issue-track) | 0.24.0 | 스킬·에이전트·스크립트·훅 | GitHub 이슈를 작업자에게 맡기는 조율자 |
 | [test-speed](#test-speed) | 0.3.3 | 스킬 3 | 시험 시간 한도, 빠르고 안 흔들리는 E2E, 목 스택 화면 확인 |
 | [token-diet](#token-diet) | 0.2.1 | 훅 4·스킬 | 큰 파일 읽기·큰 heredoc·넓은 grep 막기, 작업자 토큰 규율 |
 | [context-cap](#context-cap) | 0.2.4 | 훅 | 세션 컨텍스트 상한 |
@@ -50,6 +50,7 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 - `wait-ci.py`(0.11.0): 병합 대기열에 있는 PR은 검사가 초록이어도 병합될 때까지 기다리고, 병합 없이 대기열에서 빠져 OPEN으로 남으면 `DEQUEUED`(종료 코드 6)로 끝내 대기열 실행(`merge_group`)의 실패 줄을 덧붙인다. 대기열이 없는 저장소는 그대로.
 - 훅 `chain-pr-guard`(PreToolUse·Bash, 0.22.0): 사슬 표시(Parent 티켓을 닫음, Closes 둘 이상의 초안, 이슈 둘 이상의 `Refs:` 꼬리말, 이어달리기 인계 파일)가 있는 PR 의 초안·중간 열기를 막는다. 낱개 PR 은 통과.
 - 훅 `done-ci-guard`(PreToolUse·Bash, 0.23.0): `orca orchestration send --type worker_done` 때 작업 폴더 브랜치의 PR 과 본문의 PR URL·「PR #N」을 본다. 열려 있고 검사가 돌거나 빨가면(방금 push 해 검사가 아직 없는 것 포함) 막는다. PR 없음·병합·닫힘·`--outcome failed` 는 통과. Orca 작업자의 보고 길만 보며 서브에이전트의 마지막 메시지는 보지 않는다.
+- 훅 `stop-ci-guard`(Stop·SubagentStop, 0.24.0): 작업자(Orca 작업자 세션, `issue-worker` 서브에이전트)가 차례를 끝낼 때 작업 폴더 브랜치의 PR 과 자기가 `gh pr create` 로 연 PR 의 검사가 돌고 있으면 막는다. 그 PR 의 `wait-ci.py` 가 배경에서 돌면 통과(끝나면 깨운다). PR 없음·검사 끝남(빨강 포함)·`stop_hook_active`·조회 실패는 통과.
 - 훅 `detach-guard`(PreToolUse·Bash, 0.10.0): 셸 `&`로 떼어 띄운 명령은 끝나도 세션에 알림이 오지 않아 작업자가 멈춘다. 이를 거절하고 「`&` 없이 `run_in_background: true`로 띄워라」고 안내한다.
   - 거절: 같은 명령 안에서 `wait`로 거두지 않은 `&`(`( … ) & sleep 1`). `wait-ci.py`·`wait-deploy.py`를 `&`·`nohup`·`setsid`·`disown`으로 띄우는 꼴은 `run_in_background: true` 호출 안에서도 거절.
   - 통과: `&&`, `2>&1`·`>&2`·`&>`·`|&`, 따옴표·주석·heredoc 안의 `&`, `… & … ; wait`, `run_in_background: true` 호출 안의 그 밖의 `&`.
