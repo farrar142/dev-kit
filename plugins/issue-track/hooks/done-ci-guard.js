@@ -5,11 +5,8 @@
 //   시험: tests/done-ci-guard.test.js (DONE_CI_GUARD_GH_STUB 의 node 스크립트를 gh 대신 부른다).
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { OK, viewPr, checksOf, justPushed } = require('./pr-checks');
 
-const OK = new Set(['SUCCESS', 'NEUTRAL', 'SKIPPED']);
-// push 직후에는 검사 목록이 비어 있다. wait-ci 의 NO_CHECKS 와 같은 3분.
-const FRESH_MS = 3 * 60 * 1000;
 const stripHeredocs = (s) => s.replace(/<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n[\s\S]*?\n[ \t]*\2(?=\n|$)/g, '$3');
 
 let input = '';
@@ -31,17 +28,8 @@ process.stdin.on('data', (d) => (input += d)).on('end', () => {
     process.stderr.write(`done-ci-guard: ${why}\n배경 Bash 로 wait-ci.py <PR> 를 띄워 결과를 받은 뒤 보고한다. 빨강이면 고친다. 고칠 수 없어 멈추는 것이면 --outcome failed 로 보낸다.\n`);
     process.exit(2);
   };
-  const stub = process.env.DONE_CI_GUARD_GH_STUB;
   const view = (target) => {
-    const args = ['pr', 'view', ...target, '--json', 'number,url,state,statusCheckRollup,commits'];
-    try {
-      const opts = { encoding: 'utf8', timeout: 20000, cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] };
-      return JSON.parse(stub ? execFileSync(process.execPath, [stub, ...args], opts) : execFileSync('gh', args, opts));
-    } catch (e) {
-      const err = String(e.stderr || e.message);
-      if (/no pull requests found|could not resolve to a|not a git repository|no git remotes|could not determine current branch|not on any branch|none of the git remotes/i.test(err)) return null;
-      return block(`PR 검사 상태를 확인하지 못했다: ${err.trim().slice(0, 200)}`);
-    }
+    try { return viewPr(target, dir); } catch (e) { return block(`PR 검사 상태를 확인하지 못했다: ${e.message}`); }
   };
 
   // 본문은 heredoc 일 수 있어 원문에서 찾는다.
@@ -54,14 +42,9 @@ process.stdin.on('data', (d) => (input += d)).on('end', () => {
   for (const t of targets) {
     const pr = view(t);
     if (!pr || pr.state !== 'OPEN') continue;
-    const checks = (pr.statusCheckRollup || []).map((c) => ({
-      name: c.context || c.name || '?',
-      state: String(c.context ? c.state || 'PENDING' : c.conclusion || c.status || 'PENDING').toUpperCase(),
-    }));
-    const open = checks.filter((c) => !OK.has(c.state)).map((c) => `${c.name}=${c.state}`);
-    const last = (pr.commits || []).at(-1);
+    const open = checksOf(pr).filter((c) => !OK.has(c.state)).map((c) => `${c.name}=${c.state}`);
     if (open.length) bad.set(pr.url, `PR #${pr.number} 검사가 끝나지 않았거나 빨갛다: ${open.slice(0, 8).join(', ')}`);
-    else if (!checks.length && last && Date.now() - Date.parse(last.committedDate) < FRESH_MS) bad.set(pr.url, `PR #${pr.number} 은 방금 push 해 검사가 아직 붙지 않았다`);
+    else if (justPushed(pr)) bad.set(pr.url, `PR #${pr.number} 은 방금 push 해 검사가 아직 붙지 않았다`);
   }
   if (bad.size) block([...bad.values()].join('\n'));
   process.exit(0);
