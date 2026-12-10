@@ -3,8 +3,7 @@
 // 보는 PR: 작업 폴더(앞선 `cd` 반영) 브랜치의 PR 과 보고 글의 PR URL·「PR #N」.
 // 통과: PR 이 없다, 병합·닫힘, 검사가 모두 초록(검사 없는 저장소 포함), --outcome failed(막혀 멈춘다는 보고).
 //   시험: tests/done-ci-guard.test.js (DONE_CI_GUARD_GH_STUB 의 node 스크립트를 gh 대신 부른다).
-const os = require('os');
-const path = require('path');
+const { resolveDir } = require('./gh');
 const { OK, viewPr, checksOf, justPushed } = require('./pr-checks');
 
 const stripHeredocs = (s) => s.replace(/<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n[\s\S]*?\n[ \t]*\2(?=\n|$)/g, '$3');
@@ -23,7 +22,7 @@ process.stdin.on('data', (d) => (input += d)).on('end', () => {
   if (!/--type[=\s]+worker_done\b/.test(seg) || /--outcome[=\s]+failed\b/.test(seg)) process.exit(0);
 
   const cd = [...cmd.slice(0, at).matchAll(/(?:^|&&|;|\n)\s*cd\s+(?:"([^"]+)"|'([^']+)'|([^\s;&]+))/g)].pop();
-  const dir = cd ? path.resolve(cwd || process.cwd(), (cd[1] || cd[2] || cd[3]).replace(/^~(?=\/|$)/, os.homedir())) : cwd || process.cwd();
+  const dir = resolveDir(cwd, cd && (cd[1] || cd[2] || cd[3]));
   const block = (why) => {
     process.stderr.write(`done-ci-guard: ${why}\n배경 Bash 로 wait-ci.py <PR> 를 띄워 결과를 받은 뒤 보고한다. 빨강이면 고친다. 고칠 수 없어 멈추는 것이면 --outcome failed 로 보낸다.\n`);
     process.exit(2);

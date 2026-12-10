@@ -8,11 +8,13 @@
 //   - 사슬 표시가 있는 PR 의 --draft(초안도 CI 를 돌린다).
 //   - Parent 티켓을 닫는 PR 인데 그 Spec 의 열린 티켓이 Closes 에 다 없는 것.
 //     예외: 본문의 「다른 사슬: #258 #270 — 까닭」 줄에 적은 그 Spec 의 열린 티켓.
+// gh 를 못 찾으면(GH_PATH·PATH·Windows 설치 경로) gh 가 필요한 Parent 확인만 건너뛰고 경고한다 — 도구가 없다고 일을 막지 않는다.
 //   시험: tests/chain-pr-guard.test.js (CHAIN_PR_GUARD_GH_STUB 의 node 스크립트를 gh 대신 부른다).
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { findGh, nativePath, resolveDir } = require('./gh');
 
 // heredoc 안 글자는 명령이 아니다(파일에 「gh pr create」를 쓰는 명령을 막지 않는다).
 const stripHeredocs = (s) => s.replace(/<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n[\s\S]*?\n[ \t]*\2(?=\n|$)/g, '$3');
@@ -32,12 +34,12 @@ process.stdin.on('data', (d) => (input += d)).on('end', () => {
   const draft = /\s(?:--draft|-d)\b/.test(seg.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""'));
   // 앞선 `cd <폴더> &&` 가 있으면 그 폴더의 브랜치를 본다.
   const cd = [...cmd.slice(0, at).matchAll(/(?:^|&&|;|\n)\s*cd\s+(?:"([^"]+)"|'([^']+)'|([^\s;&]+))/g)].pop();
-  const dir = cd ? path.resolve(cwd || process.cwd(), (cd[1] || cd[2] || cd[3]).replace(/^~(?=\/|$)/, os.homedir())) : cwd || process.cwd();
+  const dir = resolveDir(cwd, cd && (cd[1] || cd[2] || cd[3]));
 
   let body = '';
   const f = cmd.slice(at).match(/(?:--body-file|-F)[=\s]+(?:"([^"]+)"|'([^']+)'|(\S+))/);
   if (f) {
-    try { body = fs.readFileSync(path.resolve(dir, f[1] || f[2] || f[3]), 'utf8'); } catch { body = ''; }
+    try { body = fs.readFileSync(path.resolve(dir, nativePath(f[1] || f[2] || f[3])), 'utf8'); } catch { body = ''; }
   } else {
     // 인라인 본문은 heredoc($(cat <<EOF))일 수 있어 원문에서 읽는다.
     const rest = raw.slice(raw.search(/\bgh\s+pr\s+create\b/));
@@ -65,15 +67,18 @@ process.stdin.on('data', (d) => (input += d)).on('end', () => {
   if (!closes.length) process.exit(0);
 
   const stub = process.env.CHAIN_PR_GUARD_GH_STUB;
-  const gh = (args) => stub
-    ? execFileSync(process.execPath, [stub, ...args], { encoding: 'utf8', timeout: 30000, cwd: dir })
-    : execFileSync('gh', args, { encoding: 'utf8', timeout: 30000, cwd: dir });
+  const bin = stub ? null : findGh();
+  const gh = (args) => execFileSync(bin || process.execPath, stub ? [stub, ...args] : args, { encoding: 'utf8', timeout: 30000, cwd: dir });
   // 「다른 사슬: #a #b — 까닭」(구분은 — – - : 아무거나). 줄이 여럿이면 모두 모은다.
   const others = [];
   for (const m of body.matchAll(/^[ \t>*-]*다른\s*사슬\s*:\s*((?:#\d+[\s,]*)+)(.*)$/gm)) {
     const reason = m[2].replace(/^\s*[—–:-]+\s*/, '').trim();
     if (!reason) block(`「다른 사슬:」 줄(${m[1].trim()})에 까닭이 없다 — 「다른 사슬: #k — 까닭」으로 적는다.`);
     for (const n of m[1].matchAll(/#(\d+)/g)) others.push(Number(n[1]));
+  }
+  if (!stub && !bin) {
+    process.stderr.write('chain-pr-guard: gh 를 못 찾아 사슬 PR 검사를 건너뜀 — GH_PATH 로 지정\n');
+    process.exit(0);
   }
   const repoArgs = repo ? ['-R', repo] : [];
   const parentOf = (text) => { const p = (text || '').match(/(?:^|\n)#{0,3}\s*Parent\s*:?\s*\n*\s*#(\d+)/i); return p ? Number(p[1]) : null; };

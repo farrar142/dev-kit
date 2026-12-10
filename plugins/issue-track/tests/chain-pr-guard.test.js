@@ -5,6 +5,8 @@ const os = require('os');
 const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
 
+const { findGh, nativePath } = require('../hooks/gh');
+
 const HOOK = path.join(__dirname, '..', 'hooks', 'chain-pr-guard.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'chain-guard-'));
 const stub = path.join(tmp, 'gh.js');
@@ -50,6 +52,41 @@ fs.rmSync(relay, { recursive: true });
 git('commit', '-q', '--allow-empty', '-m', 'b\n\nRefs: #10');
 assert.strictEqual(run('gh pr create --draft --title t --body x'), 2);
 assert.strictEqual(run('gh pr create --title "docker -d" --body x'), 0);
+
+// 없는 폴더로 cd 해도(Git Bash 의 /tmp 등) 세션 cwd 에서 확인한다
+assert.strictEqual(run('cd /no/such/dir && gh pr create --title t --body "Closes #5"'), 2);
+
+// gh 찾기: PATH 에 없으면 막지 않고 경고, GH_PATH 가 있으면 그것으로 확인한다
+const empty = path.join(tmp, 'empty');
+fs.mkdirSync(empty);
+const noGh = (extra) => spawnSync(process.execPath, [HOOK], {
+  input: JSON.stringify({ tool_input: { command: 'gh pr create --title t --body "Closes #5"' }, cwd: repo }),
+  env: {
+    PATH: empty, HOME: tmp, USERPROFILE: tmp,
+    ...extra,
+  },
+  encoding: 'utf8',
+});
+const missing = noGh({});
+assert.strictEqual(missing.status, 0);
+assert.match(missing.stderr, /gh 를 못 찾아 사슬 PR 검사를 건너뜀 — GH_PATH 로 지정/);
+if (process.platform !== 'win32') {
+  const fake = path.join(tmp, 'fake-gh');
+  fs.writeFileSync(fake, `#!${process.execPath}\nrequire(${JSON.stringify(stub)});\n`, { mode: 0o755 });
+  const found = noGh({ GH_PATH: fake });
+  assert.strictEqual(found.status, 2);
+  assert.match(found.stderr, /Spec #1 의 티켓 #6/);
+}
+
+// Windows: PATH 에 없어도 설치 경로에서 gh.exe 를 찾고, Git Bash 경로를 바꾼다
+const pf = path.join(tmp, 'pf');
+fs.mkdirSync(path.join(pf, 'GitHub CLI'), { recursive: true });
+fs.writeFileSync(path.join(pf, 'GitHub CLI', 'gh.exe'), '');
+assert.strictEqual(findGh({ PATH: empty, ProgramFiles: pf }, 'win32'), path.join(pf, 'GitHub CLI', 'gh.exe'));
+assert.strictEqual(findGh({ PATH: empty }, 'win32'), null);
+assert.strictEqual(nativePath('/c/Users/a', 'win32'), 'C:/Users/a');
+assert.strictEqual(nativePath('/tmp/a', 'win32'), '/tmp/a');
+assert.strictEqual(nativePath('/c/Users/a', 'linux'), '/c/Users/a');
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('ok');
