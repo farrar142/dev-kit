@@ -59,10 +59,10 @@ function write(dir, file, text, { stage = true } = {}) {
   if (stage) sh(dir, 'add', file);
 }
 
-function run(cwd, command, { vis = 'PUBLIC', env = {} } = {}) {
+function run(cwd, command, { vis = 'PUBLIC', env = {}, tool = 'Bash' } = {}) {
   const log = fresh('ghlog');
   const r = spawnSync('node', [HOOK], {
-    input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd }),
+    input: JSON.stringify({ tool_name: tool, tool_input: { command }, cwd }),
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -92,6 +92,13 @@ test('commit: 스테이지된 CGNAT IP 를 파일:줄과 패턴 이름으로 막
   assert.match(r.err, /conf\.txt:2 — cgnat-ip/);
   assert.ok(!r.err.includes(CGNAT), '값 전체가 나오면 안 된다');
   assert.match(r.err, /leak-guard:allow/);
+});
+
+test('PowerShell 도구의 commit 도 막고, hooks.json 이 PowerShell 에 걸린다', { skip: SKIP }, () => {
+  const dir = repo();
+  write(dir, 'conf.txt', `host = ${CGNAT}\n`);
+  assert.strictEqual(run(dir, 'git commit -m "설정"', { tool: 'PowerShell' }).code, 2);
+  assert.match(require('../hooks/hooks.json').hooks.PreToolUse[0].matcher, /\bPowerShell\b/);
 });
 
 test('commit: 깨끗한 추가분은 통과, 지운 줄(-)은 보지 않는다', { skip: SKIP }, () => {

@@ -21,12 +21,12 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 
 | 플러그인 | 판 | 종류 | 하는 일 |
 |---|---|---|---|
-| [issue-track](#issue-track) | 0.24.2 | 스킬·에이전트·스크립트·훅 | GitHub 이슈를 작업자에게 맡기는 조율자 |
+| [issue-track](#issue-track) | 0.24.3 | 스킬·에이전트·스크립트·훅 | GitHub 이슈를 작업자에게 맡기는 조율자 |
 | [test-speed](#test-speed) | 0.3.3 | 스킬 3 | 시험 시간 한도, 빠르고 안 흔들리는 E2E, 목 스택 화면 확인 |
 | [token-diet](#token-diet) | 0.2.1 | 훅 4·스킬 | 큰 파일 읽기·큰 heredoc·넓은 grep 막기, 작업자 토큰 규율 |
 | [context-cap](#context-cap) | 0.2.4 | 훅 | 세션 컨텍스트 상한 |
-| [leak-guard](#leak-guard) | 0.2.0 | 훅 | 공개 저장소로 나가는 비밀·금지어 차단 |
-| [root-cause](#root-cause) | 0.3.0 | 훅 | 근본 원인 줄 없는 수정·장애 보고 차단 |
+| [leak-guard](#leak-guard) | 0.2.1 | 훅 | 공개 저장소로 나가는 비밀·금지어 차단 |
+| [root-cause](#root-cause) | 0.3.1 | 훅 | 근본 원인 줄 없는 수정·장애 보고 차단 |
 | [harden](#harden) | 0.1.1 | 스킬 | 재발 방지 장치 고르기 |
 | [django-asgi](#django-asgi) | 0.1.1 | 스킬 | Django ASGI 성능·정합성 |
 | [security-recon](#security-recon) | 0.1.0 | 스킬 | 인가 받은 서버의 외부 보안 점검 |
@@ -48,6 +48,7 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 
 - 참고(`reference/`): `parallel-runs.md`(체인 병렬 함정), `remote-session.md`(원격 세션에 맡기기), `orca-worker.md`(Orca 워커 띄우기·보고).
 - `wait-ci.py`(0.11.0): 병합 대기열에 있는 PR은 검사가 초록이어도 병합될 때까지 기다리고, 병합 없이 대기열에서 빠져 OPEN으로 남으면 `DEQUEUED`(종료 코드 6)로 끝내 대기열 실행(`merge_group`)의 실패 줄을 덧붙인다. 대기열이 없는 저장소는 그대로.
+- issue-track·leak-guard·root-cause 의 PreToolUse(Bash) 훅은 PowerShell 도구에도 걸린다(0.24.3·0.2.1·0.3.1). PowerShell 에서 통과 표시는 `$env:RERUN_OK=<번호>;` 꼴로 적는다.
 - 훅 `chain-pr-guard`(PreToolUse·Bash, 0.22.0): 사슬 표시(Parent 티켓을 닫음, Closes 둘 이상의 초안, 이슈 둘 이상의 `Refs:` 꼬리말, 이어달리기 인계 파일)가 있는 PR 의 초안·중간 열기를 막는다. 낱개 PR 은 통과. gh 는 `GH_PATH` → PATH → Windows 설치 경로에서 찾고, 못 찾으면 막지 않고 경고만 한다(0.24.2).
 - 훅 `done-ci-guard`(PreToolUse·Bash, 0.23.0): `orca orchestration send --type worker_done` 때 작업 폴더 브랜치의 PR 과 본문의 PR URL·「PR #N」을 본다. 열려 있고 검사가 돌거나 빨가면(방금 push 해 검사가 아직 없는 것 포함) 막는다. PR 없음·병합·닫힘·`--outcome failed` 는 통과. Orca 작업자의 보고 길만 보며 서브에이전트의 마지막 메시지는 보지 않는다.
 - 훅 `stop-ci-guard`(Stop·SubagentStop, 0.24.0): 작업자(Orca 작업자 세션, `issue-worker` 서브에이전트)가 차례를 끝낼 때 작업 폴더 브랜치의 PR 과 자기가 `gh pr create` 로 연 PR 의 검사가 돌고 있으면 막는다. 그 PR 의 `wait-ci.py` 가 배경에서 돌면 통과(끝나면 깨운다). PR 없음·검사 끝남(빨강 포함)·`stop_hook_active`·조회 실패는 통과.

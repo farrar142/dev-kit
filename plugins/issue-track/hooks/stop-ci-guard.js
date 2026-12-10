@@ -22,7 +22,7 @@ function readTranscript(file) {
     if (d.type === 'user' && !d.isMeta && firstUser === null) firstUser = textOf(content);
     if (!Array.isArray(content)) continue;
     for (const b of content) {
-      if (b.type === 'tool_use' && b.name === 'Bash' && /(?:^|&&|;|\n)\s*(?:rtk\s+)?gh\s+pr\s+create\b/.test(b.input.command || '')) creating.add(b.id);
+      if (b.type === 'tool_use' && (b.name === 'Bash' || b.name === 'PowerShell') && /(?:^|&&|;|\n)\s*(?:rtk\s+)?gh\s+pr\s+create\b/.test(b.input.command || '')) creating.add(b.id);
       if (b.type === 'tool_result' && creating.has(b.tool_use_id)) {
         for (const m of textOf(b.content).matchAll(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g)) opened.add(m[0]);
       }
