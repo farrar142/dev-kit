@@ -87,6 +87,12 @@ test('HOME 이 없어도(Windows) 돈다', () => {
 
 // ── PreToolUse(Bash) 관문 ──
 
+test('PowerShell 도구의 수정 PR 도 막고, hooks.json 이 PowerShell 에 걸린다', () => {
+  const command = "gh pr create --title 'fix: 배포 때 Redis 연결 오류' --body '경고로 낮췄다'";
+  assert.ok(blocked(run(GATE, { hook_event_name: 'PreToolUse', tool_name: 'PowerShell', tool_input: { command }, cwd: tmp })));
+  assert.match(require('../hooks/hooks.json').hooks.PreToolUse[0].matcher, /\bPowerShell\b/);
+});
+
 test('원인 줄 없는 수정 PR·이슈는 막는다', () => {
   for (const c of [
     "gh pr create --title 'fix: 배포 때 Redis 연결 오류' --body '경고로 낮췄다'",

@@ -3,7 +3,7 @@
 // 판단: 거절은 exit 2 + stderr. 훅 자체가 오류로 죽으면 통과(exit 0).
 'use strict';
 
-const ESCAPE = /(?:^|[\s;&|(])ISSUE_TRACK_ALLOW_PKILL=1(?=\s)/;
+const ESCAPE = /(?:^|[\s;&|(])ISSUE_TRACK_ALLOW_PKILL=1(?=\s)|\$env:ISSUE_TRACK_ALLOW_PKILL\s*=\s*['"]?1\b/i;
 const WRAPPERS = new Set(['sudo', 'env', 'command', 'exec', 'nohup', 'time', 'nice', 'builtin', 'do', 'then', 'else']);
 
 // 따옴표·주석·heredoc 본문의 글자를 `_` 로 가려(길이 유지) 명령 구조만 남긴다.
@@ -161,7 +161,7 @@ const hasFlag = (args, short, long) =>
 const MESSAGE =
   '패턴은 다른 세션·다른 작업의 프로세스에도 걸린다 — 띄울 때 PID 를 받아 두고(`$!`) 그 PID 로 죽여라. ' +
   'PID 를 모르면 `pgrep -af <패턴>` 으로 먼저 보고 PID 를 골라 `kill <PID>` 한다(부모 기준 `pkill -P <PID>` 는 허용). ' +
-  '정말 필요하면 명령 앞에 `ISSUE_TRACK_ALLOW_PKILL=1` 을 붙인다.';
+  '정말 필요하면 명령 앞에 `ISSUE_TRACK_ALLOW_PKILL=1`(PowerShell 은 `$env:ISSUE_TRACK_ALLOW_PKILL=1;`)을 붙인다.';
 
 // 거절 이유 글을 돌려준다. 통과면 null.
 function check(cmd) {

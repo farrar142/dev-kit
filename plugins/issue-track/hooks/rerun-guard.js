@@ -5,7 +5,7 @@
 'use strict';
 const { mask, segments } = require('./kill-guard.js');
 
-const ESCAPE = /(?:^|[\s;&|(])RERUN_OK=\d+(?=[\s;])/;
+const ESCAPE = /(?:^|[\s;&|(])RERUN_OK=\d+(?=[\s;])|\$env:RERUN_OK\s*=\s*['"]?\d+/i;
 // 따옴표로 싼 API 경로(공백 없음)는 벗겨야 가려지지 않는다. 본문 글처럼 공백이 있으면 그대로 둔다.
 // gh 자리표시자 `{owner}` 의 중괄호는 segments() 가 토막 경계로 읽는다.
 const PLACEHOLDER = /\{(owner|repo|branch)\}/g;
@@ -15,7 +15,7 @@ const ENDPOINT = /\/actions\/(?:runs|jobs)\/[^/\s]+\/(?:rerun|rerun-failed-jobs)
 const MESSAGE =
   'rerun-guard: Actions 재실행은 흔들림을 가린다. 실패 줄을 `gh run view <id> --log-failed` 로 읽고, ' +
   '흔들림이면 원인을 고치거나 이슈를 열고 대장에게 올린다. ' +
-  '대표가 허락했으면 명령 앞에 `RERUN_OK=<대장 항목 번호>` 를 붙인다.';
+  '대표가 허락했으면 명령 앞에 `RERUN_OK=<대장 항목 번호>`(PowerShell 은 `$env:RERUN_OK=<번호>;`)를 붙인다.';
 
 // `gh` 뒤 인자에서 플래그(와 -R 값)를 뺀 낱말
 function positional(args) {

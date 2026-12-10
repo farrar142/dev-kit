@@ -33,8 +33,8 @@ const transcript = (first, ...extra) => {
   fs.writeFileSync(f, rows.map((r) => JSON.stringify(r)).join('\n'));
   return f;
 };
-const created = (n) => [
-  { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'x', name: 'Bash', input: { command: 'cd w && gh pr create --fill' } }] } },
+const created = (n, tool = 'Bash') => [
+  { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'x', name: tool, input: { command: 'cd w && gh pr create --fill' } }] } },
   { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'x', content: `https://github.com/o/r/pull/${n}` }] } },
 ];
 const worker = 'You are working inside Orca. You are a dispatched worker.';
@@ -58,6 +58,7 @@ assert.strictEqual(run(2, sub('issue-track:issue-worker')).status, 2);
 // 서브에이전트가 연 PR 은 cwd 브랜치와 무관하게 본다
 assert.strictEqual(run('', sub('issue-worker', ...created(2))).status, 2);
 assert.strictEqual(run('', sub('issue-worker', ...created(1))).status, 0);
+assert.strictEqual(run('', sub('issue-worker', ...created(2, 'PowerShell'))).status, 2);
 // 그 PR 의 wait-ci 가 배경에서 돌면 통과, 다른 PR 의 것이면 막힘
 const bg = (n) => ({ background_tasks: [{ type: 'shell', command: `python3 "/p/wait-ci.py" ${n} --sha abc` }] });
 assert.strictEqual(run(2, bg(2)).status, 0);
