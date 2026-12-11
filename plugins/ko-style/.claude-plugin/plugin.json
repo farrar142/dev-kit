@@ -1,0 +1,7 @@
+{
+  "name": "ko-style",
+  "version": "0.1.0",
+  "description": "번역투 말 잡기 훅 — assistant 글에서 영어를 옮긴 어색한 한국어(「다시 지은」「새 판」「착륙」…)를 words.tsv 목록으로 찾아, block 은 거절하며 바꿀 말을 알리고 warn 은 알리기만 한다",
+  "author": { "name": "farrar142" },
+  "repository": "https://github.com/farrar142/dev-kit"
+}
