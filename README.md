@@ -27,6 +27,7 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 | [context-cap](#context-cap) | 0.2.4 | 훅 | 세션 컨텍스트 상한 |
 | [leak-guard](#leak-guard) | 0.2.1 | 훅 | 공개 저장소로 나가는 비밀·금지어 차단 |
 | [root-cause](#root-cause) | 0.3.1 | 훅 | 근본 원인 줄 없는 수정·장애 보고 차단 |
+| [ko-style](#ko-style) | 0.1.0 | 훅 | 영어 직역 한국어(번역투) 잡기 |
 | [harden](#harden) | 0.1.1 | 스킬 | 재발 방지 장치 고르기 |
 | [django-asgi](#django-asgi) | 0.1.1 | 스킬 | Django ASGI 성능·정합성 |
 | [security-recon](#security-recon) | 0.1.0 | 스킬 | 인가 받은 서버의 외부 보안 점검 |
@@ -106,6 +107,10 @@ PreToolUse(Bash) 훅. 공개 저장소에서 `git commit`·`git push`·`gh pr cr
 - 패턴: 내장 일반 패턴(CGNAT 대역(100.64.0.0/10) IP, 개인 키 머리말, 주요 서비스 토큰 꼴)과 저장소 밖 금지어 파일 `LEAK_GUARD_PATTERNS`(없으면 `~/.config/leak-guard/patterns.txt`). 한 줄에 정규식 하나(JavaScript, 대소문자 무시), `#` 주석. <!-- leak-guard:allow -->
 - 예외는 줄의 `leak-guard:allow` 표시. 그 줄은 그대로 공개된다.
 - 시험: `node --test plugins/leak-guard/tests`(가짜 `gh`가 셸 스크립트라 리눅스·macOS)
+
+### ko-style
+
+assistant 글의 번역투(「다시 지은」「새 판」「착륙」…)를 `words.tsv` 목록으로 잡는 훅(node). block 은 바꿀 말과 함께 거절, warn 은 알림, `.md` 쓰기는 줄 번호만 알린다. 목록에 줄 더하기·등급은 `plugins/ko-style/README.md`. 시험: `node --test plugins/ko-style/tests/*.test.js`
 
 ### root-cause
 

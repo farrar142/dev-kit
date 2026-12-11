@@ -1,0 +1,28 @@
+name: plugins
+
+on:
+  pull_request:
+    paths:
+      - plugins/ko-style/**
+      - .github/workflows/plugins.yml
+  push:
+    branches: [main]
+    paths:
+      - plugins/ko-style/**
+      - .github/workflows/plugins.yml
+
+permissions:
+  contents: read
+
+jobs:
+  ko-style:
+    name: ko-style
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: ko-style 시험
+        run: node --test plugins/ko-style/tests/*.test.js
