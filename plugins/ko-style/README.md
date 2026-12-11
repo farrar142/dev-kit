@@ -24,4 +24,4 @@
 - block: 영어를 옮긴 뜻으로만 쓰이는 꼴. 정상 문장에 걸릴 가능성이 거의 없을 때.
 - warn: 정상 용법이 섞이는 말(소유·살아 있다·던지다·노출). 알리기만 한다.
 
-시험: `node --test plugins/ko-style/tests`
+시험: `node --test plugins/ko-style/tests/*.test.js`

@@ -110,7 +110,7 @@ PreToolUse(Bash) 훅. 공개 저장소에서 `git commit`·`git push`·`gh pr cr
 
 ### ko-style
 
-assistant 글의 번역투(「다시 지은」「새 판」「착륙」…)를 `words.tsv` 목록으로 잡는 훅(node). block 은 바꿀 말과 함께 거절, warn 은 알림, `.md` 쓰기는 줄 번호만 알린다. 목록에 줄 더하기·등급은 `plugins/ko-style/README.md`. 시험: `node --test plugins/ko-style/tests`
+assistant 글의 번역투(「다시 지은」「새 판」「착륙」…)를 `words.tsv` 목록으로 잡는 훅(node). block 은 바꿀 말과 함께 거절, warn 은 알림, `.md` 쓰기는 줄 번호만 알린다. 목록에 줄 더하기·등급은 `plugins/ko-style/README.md`. 시험: `node --test plugins/ko-style/tests/*.test.js`
 
 ### root-cause
 

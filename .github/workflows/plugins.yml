@@ -25,4 +25,4 @@ jobs:
         with:
           node-version: 22
       - name: ko-style 시험
-        run: node --test plugins/ko-style/tests
+        run: node --test plugins/ko-style/tests/*.test.js
