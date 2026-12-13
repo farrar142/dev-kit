@@ -21,9 +21,9 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 
 | 플러그인 | 판 | 종류 | 하는 일 |
 |---|---|---|---|
-| [issue-track](#issue-track) | 0.25.0 | 스킬·에이전트·스크립트·훅 | GitHub 이슈를 작업자에게 맡기는 조율자 |
+| [issue-track](#issue-track) | 0.25.1 | 스킬·에이전트·스크립트·훅 | GitHub 이슈를 작업자에게 맡기는 조율자 |
 | [test-speed](#test-speed) | 0.3.3 | 스킬 3 | 시험 시간 한도, 빠르고 안 흔들리는 E2E, 목 스택 화면 확인 |
-| [token-diet](#token-diet) | 0.2.1 | 훅 4·스킬 | 큰 파일 읽기·큰 heredoc·넓은 grep 막기, 작업자 토큰 규율 |
+| [token-diet](#token-diet) | 0.2.2 | 훅 4·스킬 | 큰 파일 읽기·큰 heredoc·넓은 grep 막기, 작업자 토큰 규율 |
 | [context-cap](#context-cap) | 0.2.4 | 훅 | 세션 컨텍스트 상한 |
 | [leak-guard](#leak-guard) | 0.2.1 | 훅 | 공개 저장소로 나가는 비밀·금지어 차단 |
 | [root-cause](#root-cause) | 0.3.1 | 훅 | 근본 원인 줄 없는 수정·장애 보고 차단 |
@@ -61,7 +61,7 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 - 스킬 복사본 맞추기(0.13.0): `~/.claude/skills/issue-track` 같은 손 복사본은 플러그인 갱신이 닿지 않아 낡아졌다. `update-plugins.py`가 로컬에 그 폴더가 있으면 설치된 판의 스킬 폴더를 통째로 맞추고(복사본에만 있는 파일은 지우지 않고 이름을 알림) `VERSION`을 적는다. `wait-ci.py`·`wait-deploy.py`는 불릴 때 자기 판이 설치된 플러그인 판보다 옛것이면 표준 오류에 한 줄 경고한다.
 - 손 복사본 보호(0.21.3): 스킬·에이전트 손 복사본에만 있는 줄(원본에도 플러그인 캐시의 옛 판에도 없는 줄)이 있으면 아무 복사본도 덮지 않고 그 줄을 찍은 뒤 종료 코드 1로 끝난다.
 - 에이전트 손 복사본 맞추기(0.15.0): 작업자를 띄울 때 플러그인이 아니라 `~/.claude/agents/<이름>.md` 손 복사본이 읽히는 기계가 있다. `update-plugins.py`가 그 폴더의 플러그인 에이전트와 같은 이름 파일을 설치된 판으로 맞추고, 다르면 덮기 전에 `<이름>.md.bak-<날짜>` 사본을 남긴다. issue-track 이 깔리지 않은 기계에서는 스킬·에이전트 손 복사본 모두 로컬 마켓 클론을 원본으로 맞춘다(설정 키 `agent_copy`).
-- 지시 맞추기(0.25.0): 저장소·조율자 규칙이 이 플러그인 문서보다 이긴다. 구현·브라우저 리뷰는 sonnet, opus 는 병합 전 리뷰·명세·코드 대조만(돈·인증·동시성 구현은 sonnet effort high). 로컬 시험은 바꾼 코드에 닿는 파일만 이름으로, 묶음 전체는 PR 검사. 작업자는 띄운 서버·컨테이너만 내리고 워크트리는 조율자, 원격 브랜치는 저장소 설정이 지운다. 무관한 일은 병렬. 컨텍스트 크기·도구 횟수로 세션을 바꾸지 않는다. 스크린샷은 지시서가 시킬 때만 올린다.
+- 지시 맞추기(0.25.0): 저장소·조율자 규칙이 이 플러그인 문서보다 이긴다. 구현·브라우저 리뷰는 sonnet, opus 는 병합 전 리뷰·명세·코드 대조만(돈·인증·동시성 구현은 sonnet effort high). 로컬 시험은 바꾼 코드에 닿는 파일만 이름으로, 묶음 전체는 PR 검사. 작업자는 띄운 서버·컨테이너만 내리고 워크트리는 조율자가 지우고, 원격 브랜치는 자동 삭제가 꺼진 저장소면 병합한 작업자가 지운다. 무관한 일은 병렬. 컨텍스트 크기·도구 횟수로 세션을 바꾸지 않는다. 스크린샷은 지시서가 시킬 때만 올린다.
 - 이어달리기(0.19.0): 사슬 작업자(Orca 워커)는 티켓 하나를 끝내면 `~/.cache/issue-track/<저장소>/<브랜치>/relay.md`(끝낸·남은 티켓, tip, 빨강 목록, 먼저 볼 것)를 쓰고 `worker_done` 끝줄에 `RELAY=<경로>`를 단다. `scripts/relay-next.py <경로>`가 남은 티켓이 비면 띄우지 않고, 워크트리 HEAD·브랜치가 인계와 다르면 멈추고, 맞으면 인계 파일+원래 지시서 경로만 담은 지시서로 같은 워크트리에 다음 작업자를 띄운다. `reference/relay.md`.
 - 작업자 보고 길 Orca 워커로(0.18.0): 기본 길이 `orca orchestration worker-start --spec-file`(지시서)·`send --type status`(PR 열림)·`worker_done --outcome succeeded|failed`(끝)이고 조율자 확인은 `worker-list`·`worker-read`. Orca 워커는 `--agent issue-worker`로 뜨지 않으므로 지시서에 「issue-track 순서대로」를 적고 워커는 그대로 따른다.
 - 마켓에서 빠진 플러그인(0.17.0): `update-plugins.py`는 마켓 클론의 `marketplace.json`에 없는 플러그인의 설치(꺼진 옛 항목 등)에 갱신 명령을 보내지 않고 표에서 빼며, 기계마다 「마켓에 없어 건너뜀」 한 줄로 알린다. 설치 항목은 건드리지 않는다. 「옛 판으로 떠 있는 세션」 표는 뺐다(`--no-sessions`는 받기만 한다).
@@ -89,7 +89,7 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 - 훅 `big-read-guard`(PreToolUse·Bash·PowerShell, 0.2.0): `cat`·`less`·`more`·`type`·`Get-Content` 가 1,000줄·80KB를 넘는 파일을 통째로 출력하거나, `grep`·`rg`·`awk` 가 5MB 넘는 파일에서 출력을 줄이지 않고(`-m`·`-c`·`-l`·`-q`·파이프) 돌면 막는다. 파일 크기는 훅이 직접 잰다. `BIG_READ_GUARD_MAX_LINES`·`BIG_READ_GUARD_MAX_BYTES`·`BIG_READ_GUARD_GREP_BYTES`로 바꾼다.
   - 판정은 줄 수가 아니라 출력 바이트다: 파일마다 크기·가장 긴 줄(앞 1MB)·바이너리 여부(앞 8KB 에 NUL)를 잰다. 바이너리는 `cat`·`head`·`tail`·`sed`·`less`·`Get-Content`·`grep -a`·`rg -a` 로 화면에 내면 크기와 무관하게 막고(`file`·`wc`·`xxd | head`·`strings | head`·리다이렉트는 통과), 긴 줄 파일(80KB 넘고 가장 긴 줄 2,000자 초과)은 `head -n`·`tail -n`·`sed`·`awk` 와 `-l`·`-c`·`-q`·`-o` 없는 `grep`·`rg` 를 막는다(`head -c`·`tail -c`·`cut -c`·`jq`·파이프는 통과).
 - 훅 `grep-guard`(PreToolUse·Bash·PowerShell, 0.2.0): 앞뒤 문맥 반복 상한이 200자 이상인 grep·rg 정규식을 막는다. 긴 줄(JSONL)에서 며칠 도는 사고(2026-11-08)의 재발 방지.
-- 스킬 `token-diet`: 부분 읽기, 출력 끝만 보기, 심부름꾼, 모델 고르기, 컨텍스트가 커지면 넘기기, 배경 대기.
+- 스킬 `token-diet`: 부분 읽기, 출력 끝만 보기, 심부름꾼, 모델 고르기, 큰 티켓 쪼개기, 배경 대기.
 
 ### context-cap
 
