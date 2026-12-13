@@ -3,7 +3,7 @@
 
     relay-next.py <인계 파일> [--worktree 폴더] [--model 모델] [--on 환경] [--agent claude] [--dry-run]
 
-인계 파일 모양(작업자가 한도 전에 티켓 경계에서 쓴다. 저장소 밖
+인계 파일 모양(작업자가 티켓을 끝낼 때 쓴다. 저장소 밖
 ~/.cache/issue-track/<저장소>/<브랜치>/relay.md):
 
     저장소: owner/name
@@ -83,7 +83,7 @@ def tip_matches(tip: str, head: str) -> bool:
 def build_spec(relay_path: str, relay: dict) -> str:
     return (
         "이 지시서는 issue-track 순서대로 진행한다(agents/issue-worker.md 의 사슬 모드).\n"
-        "이어달리기: 앞 작업자가 한도에서 티켓 경계로 끊었다. 같은 브랜치·같은 워크트리에서 잇는다.\n\n"
+        "이어달리기: 앞 작업자가 자기 티켓을 끝냈다. 같은 브랜치·같은 워크트리에서 「남은 티켓」의 첫 번호 하나를 한다.\n\n"
         f"- 인계 파일: {relay_path}\n"
         f"- 원래 사슬 지시서: {relay['spec']}\n"
     )

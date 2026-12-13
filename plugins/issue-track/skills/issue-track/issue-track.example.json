@@ -1,7 +1,7 @@
 {
   "delegate": {
     "environment": "remote-1",
-    "model": "opus",
+    "model": "sonnet",
     "repos": {
       "myorg/app": {
         "folder": "/srv/src/app"
