@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PR의 CI 결과가 날 때까지 조용히 기다리고, 끝나면 한 번만 말한다.
 
-    wait-ci.py <PR 번호> [--repo owner/name] [--timeout 분] [--interval 초] [--no-checks-wait 분] [--sha 커밋]
+    wait-ci.py <PR 번호> [--repo owner/name] [--timeout 분] [--interval 초] [--no-checks-wait 분] [--head-wait 분] [--sha 커밋]
 
 병합 대기열(merge queue)을 쓰는 저장소: PR이 대기열에 있으면(GraphQL mergeQueueEntry) 검사가 초록이어도
 SUCCESS로 끝내지 않고 병합(MERGED, 종료 코드 2)이나 대기열 이탈(DEQUEUED)까지 기다린다.
@@ -13,13 +13,18 @@ SUCCESS로 끝내지 않고 병합(MERGED, 종료 코드 2)이나 대기열 이�
   옛 커밋의 빨강을 새 결과로 읽지 않는다.
 - 기대 head: `--sha`(없으면 작업 폴더가 그 PR의 브랜치를 체크아웃 중일 때 로컬 `git rev-parse HEAD`).
   push 직후 GitHub가 새 head를 아직 반영하지 않아 PR head가 기대와 다르면 검사 결과를 읽지 않고 계속 기다린다
-  (MERGED/CLOSED는 head와 무관하게 끝으로 본다). 끝내 안 바뀌면 TIMEOUT(3). 기대를 알 수 없으면(저장소 밖·다른 브랜치) 맞춰 보지 않는다.
+  (MERGED/CLOSED는 head와 무관하게 끝으로 본다). 기대를 알 수 없으면(저장소 밖·다른 브랜치) 맞춰 보지 않는다.
+  - PR head가 기대와 한 번 같아진 뒤에는 맞춰 보지 않고 늘 지금 head를 본다(`--sha`를 줘도 같다). 그래서
+    기다리는 도중 다시 push하면 새 커밋의 결과를 읽는다.
+  - 같아지기 전이고 `--sha`가 없으면 조회할 때마다 로컬 HEAD를 다시 읽어 기대를 새로 정한다.
+  - 한 번도 같아지지 않은 채 --head-wait 분(기본 5)이 지나면 두 커밋을 적은 `HEAD 불일치` 줄로 TIMEOUT(3).
+    기대가 새로 바뀌면 이 시간은 다시 센다. CI가 멈춘 것이 아니니 push 반영과 `--sha`를 확인한다.
 - check-runs(GitHub Actions)와 상태(commit statuses: Jenkins 등 외부 CI)를 함께 본다.
 - 끝나는 경우와 종료 코드:
   - 0 SUCCESS: 모든 검사가 초록이다.
   - 1 FAILURE: 하나라도 빨강이다. 실패 줄을 덧붙인다.
   - 2 MERGED/CLOSED: PR이 이미 닫혔다.
-  - 3 TIMEOUT: 제한 시간이 지났다.
+  - 3 TIMEOUT: 제한 시간이 지났다. 또는 PR head가 기대와 한 번도 같아지지 않았다(`HEAD 불일치`).
   - 4 GONE: PR을 조회하지 못한다.
   - 6 DEQUEUED: 병합 대기열에 있던 PR이 병합되지 않고 대기열에서 빠졌고 아직 OPEN이다(대기열 실행 실패 등).
     실패와 구분되는 끝이다. 대기열 실행(merge_group 이벤트)의 실패 잡·로그 끝을 찾으면 덧붙인다.
@@ -159,11 +164,15 @@ def main():
     ap.add_argument("--timeout", type=float, default=40, help="분")
     ap.add_argument("--interval", type=float, default=45, help="초")
     ap.add_argument("--no-checks-wait", type=float, default=3, help="검사가 하나도 없는 채로 이만큼(분) 지나면 NO_CHECKS로 끝낸다")
+    ap.add_argument("--head-wait", type=float, default=5, help="PR head가 기대와 한 번도 같아지지 않은 채 이만큼(분) 지나면 TIMEOUT(3)으로 끝낸다")
     ap.add_argument("--comment-wait", type=float, default=60, help="Jenkins 자격이 없을 때 실패 댓글을 기다리는 시간(초)")
     ap.add_argument("--comment-prefix", help="실패 댓글 첫 줄 표지(기본: 환경변수 ISSUE_TRACK_PR_COMMENT_PREFIX, 없으면 「PR 검사 실패 — 」)")
     ap.add_argument("--sha", help="기대하는 PR head 커밋(전체 또는 앞부분). PR head가 다르면 결과를 읽지 않고 기다린다. 없으면 작업 폴더가 그 PR의 브랜치일 때 로컬 HEAD")
     a = ap.parse_args()
     expected = a.sha
+    matched = False  # PR head가 기대와 한 번이라도 같았다
+    mismatch_since = None
+    seen_sha = None
 
     deadline = time.time() + a.timeout * 60
     errors = 0
@@ -187,19 +196,30 @@ def main():
         if state in ("MERGED", "CLOSED"):
             print(f"{state} PR #{a.pr} {last}")
             return 2
-        if expected is None and not a.sha:
+        if not matched and not a.sha and expected != "":
             # --sha가 없으면 작업 폴더가 이 PR의 브랜치를 체크아웃하고 있을 때만 그 HEAD를 기대로 본다
-            # (다른 브랜치·다른 저장소에서 불렸으면 맞춰 보지 않는다)
+            # (다른 브랜치·다른 저장소에서 불렸으면 맞춰 보지 않는다). 맞기 전의 두 번째 push를 따라가려고
+            # 매번 다시 읽되, 도중에 브랜치를 옮겼으면 앞서 정한 기대를 둔다.
             head, cur = local_head()
-            expected = head if head and branch and cur == branch else ""
-        if expected and not same_commit(expected, sha):
+            local = head if head and branch and cur == branch else ""
+            if expected is None:
+                expected = local
+            elif local and local != expected:
+                expected = local
+                mismatch_since = None
+        if not matched and expected and not same_commit(expected, sha):
             # GitHub가 새 head를 아직 반영하지 않았다 — 옛 head의 검사 결과를 읽지 않고 기다린다
-            empty_since = None
-            if time.time() > deadline:
-                print(f"TIMEOUT PR #{a.pr} {last} — PR head가 기대한 {expected[:7]}로 바뀌지 않았다. push가 반영됐는지 확인한다")
+            mismatch_since = mismatch_since or time.time()
+            if time.time() - mismatch_since >= a.head_wait * 60 or time.time() > deadline:
+                waited = (time.time() - mismatch_since) / 60
+                print(f"TIMEOUT PR #{a.pr} {last} — HEAD 불일치: 기대한 커밋 {expected[:7]}, 지금 PR head {short}. {waited:.0f}분 동안 같아지지 않았다. CI 멈춤이 아니다 — push가 반영됐는지와 기대 커밋(--sha·로컬 HEAD)을 확인하고 다시 띄운다")
                 return 3
             time.sleep(a.interval)
             continue
+        matched = matched or bool(expected)
+        if sha != seen_sha:
+            seen_sha = sha
+            empty_since = None
         queued = queue_entry(a.pr, a.repo) is not None
         if was_queued and not queued:
             # 병합 직후 state와 대기열 조회가 어긋날 수 있다 — 잠시 뒤 다시 본다

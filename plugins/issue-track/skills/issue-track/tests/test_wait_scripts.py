@@ -88,7 +88,7 @@ class StaleCopyWarning(unittest.TestCase):
 class WaitCi(unittest.TestCase):
     def run_ci(self, outputs, args=(), auth=("u", "t"), queue=(), runs="[]", local=(None, None)):
         """queue: 대기열 조회(graphql)가 차례로 돌려줄 mergeQueueEntry(None이면 대기열 밖). 비면 대기열 없는 저장소."""
-        clock = Clock()
+        clock = self.clock = Clock()
         it = iter(outputs)
         qit = iter(queue)
         qlast = [None]
@@ -114,7 +114,7 @@ class WaitCi(unittest.TestCase):
         with mock.patch.object(wait_ci, "gh", fake_gh), mock.patch.object(wait_ci, "time", clock), \
                 mock.patch.object(wait_ci, "jenkins_excerpt", lambda u: "FAILED line"), \
                 mock.patch.object(wait_ci, "jenkins_auth", lambda: auth), \
-                mock.patch.object(wait_ci, "local_head", lambda: local), \
+                mock.patch.object(wait_ci, "local_head", local if callable(local) else lambda: local), \
                 mock.patch.object(wait_ci, "actions_excerpt", lambda u: "log tail " + u), \
                 mock.patch("builtins.print") as pr:
             code = self._main(["1", *args])
@@ -142,6 +142,47 @@ class WaitCi(unittest.TestCase):
         code, out = self.run_ci([old], args=["--sha", "2222222"])
         self.assertEqual(code, 3)
         self.assertIn("TIMEOUT", out)
+
+    def test_second_push_while_waiting_reads_new_head_failure(self):
+        a = pr_json(head="1111111aaa", checks=[status("ci", "PENDING")])
+        b = pr_json(head="2222222bbb", checks=[status("ci", "FAILURE")])
+        for kw in ({"local": ("1111111aaa", "feat")}, {"args": ["--sha", "1111111"]}):
+            code, out = self.run_ci([a, b], **kw)
+            self.assertEqual(code, 1, out)
+            self.assertIn("2222222", out)
+
+    def test_second_push_before_first_match_follows_local_head(self):
+        old = pr_json(head="0000000000", checks=[status("ci", "SUCCESS")])
+        new = pr_json(head="2222222bbb", checks=[status("ci", "FAILURE")])
+        heads = iter([("1111111aaa", "feat")])
+        code, out = self.run_ci([old, old, new], local=lambda: next(heads, ("2222222bbb", "feat")))
+        self.assertEqual(code, 1, out)
+
+    def test_branch_switch_before_match_keeps_expectation(self):
+        old = pr_json(head="1111111aaa", checks=[status("ci", "FAILURE")])
+        new = pr_json(head="2222222bbb", checks=[status("ci", "SUCCESS")])
+        heads = iter([("2222222bbb", "feat")])
+        code, out = self.run_ci([old, old, new], local=lambda: next(heads, ("9999999", "main")))
+        self.assertEqual(code, 0, out)
+
+    def test_head_never_matching_ends_after_head_wait_with_both_commits(self):
+        old = pr_json(head="1111111aaa", checks=[status("ci", "SUCCESS")])
+        for args, minutes in (([], 5), (["--head-wait", "2"], 2)):
+            code, out = self.run_ci([old], args=["--sha", "2222222", *args])
+            self.assertEqual(code, 3)
+            self.assertIn("1111111", out)
+            self.assertIn("2222222", out)
+            self.assertIn("HEAD 불일치", out)
+            self.assertNotIn("「CI 멈춤」으로 보고", out)
+            self.assertLess(self.clock.t - 1000, minutes * 60 + 60)
+            self.assertGreaterEqual(self.clock.t - 1000, minutes * 60)
+
+    def test_no_checks_wait_restarts_on_new_head(self):
+        a = pr_json(head="1111111aaa")
+        b = pr_json(head="2222222bbb")
+        ok = pr_json(head="2222222bbb", checks=[status("ci", "SUCCESS")])
+        code, out = self.run_ci([a, a, b, b, ok], args=["--interval", "60"])
+        self.assertEqual(code, 0, out)
 
     def test_default_expected_is_local_head_on_same_branch(self):
         old = pr_json(head="1111111aaa", checks=[status("ci", "SUCCESS")])
