@@ -28,7 +28,7 @@ Claude Code 플러그인 마켓플레이스. 이슈 처리 조율, 시험 속도
 | [leak-guard](#leak-guard) | 0.2.1 | 훅 | 공개 저장소로 나가는 비밀·금지어 차단 |
 | [root-cause](#root-cause) | 0.3.1 | 훅 | 근본 원인 줄 없는 수정·장애 보고 차단 |
 | [ko-style](#ko-style) | 0.1.0 | 훅 | 영어 직역 한국어(번역투) 잡기 |
-| [harden](#harden) | 0.1.1 | 스킬 | 재발 방지 장치 고르기 |
+| [harden](#harden) | 0.1.2 | 스킬 | 재발 방지 장치 고르기 |
 | [django-asgi](#django-asgi) | 0.1.1 | 스킬 | Django ASGI 성능·정합성 |
 | [security-recon](#security-recon) | 0.1.0 | 스킬 | 인가 받은 서버의 외부 보안 점검 |
 
