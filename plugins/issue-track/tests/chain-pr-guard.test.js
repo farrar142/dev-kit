@@ -10,10 +10,11 @@ const { findGh, nativePath } = require('../hooks/gh');
 const HOOK = path.join(__dirname, '..', 'hooks', 'chain-pr-guard.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'chain-guard-'));
 const stub = path.join(tmp, 'gh.js');
-// 이슈 5·6 은 Spec #1 의 티켓, 9 는 낱개.
+// 이슈 5·6 은 Spec #1 의 티켓, 9 는 낱개. 20·21 은 문서 명세의 티켓, 22 는 다른 문서, 23 은 닫힌 티켓.
 fs.writeFileSync(stub, `const a = process.argv.slice(2);
-const bodies = { 5: '## Parent\\n\\n#1', 6: '## Parent\\n\\n#1', 9: '낱개' };
-console.log(JSON.stringify(a[1] === 'view' ? { body: bodies[a[2]] } : [5, 6].map((number) => ({ number, body: bodies[number] }))));`);
+const bodies = { 5: '## Parent\\n\\n#1', 6: '## Parent\\n\\n#1', 9: '낱개',
+  20: '명세: \`docs/spec/20-a.md\` §2, 티켓 2.', 21: '명세: docs/spec/20-a.md', 22: '명세: \`docs/spec/21-b.md\`', 23: '명세: \`docs/spec/20-a.md\`' };
+console.log(JSON.stringify(a[1] === 'view' ? { body: bodies[a[2]], state: a[2] === '23' ? 'CLOSED' : 'OPEN' } : [5, 6, 20, 21, 22].map((number) => ({ number, body: bodies[number] }))));`);
 
 const repo = path.join(tmp, 'repo');
 fs.mkdirSync(repo);
@@ -42,6 +43,15 @@ assert.strictEqual(run('gh pr create --title t --body "Closes #5"'), 2);
 assert.strictEqual(run('gh pr create --title t --body "Closes #5\nCloses #6"'), 0);
 assert.strictEqual(run('gh pr create --draft --title t --body "Closes #5\nCloses #6"'), 2);
 assert.strictEqual(run('gh pr create --title t --body "$(cat <<\'EOF\'\nCloses #5\nEOF\n)"'), 2);
+// 명세를 문서로 두는 티켓(「명세: <경로>.md」)
+assert.strictEqual(run('gh pr create --title t --body "Closes #20"'), 2);
+assert.strictEqual(run('gh pr create --title t --body "Closes #20\nCloses #21"'), 0);
+assert.strictEqual(run('gh pr create --title t --body "Closes #20\n다른 사슬: #21 — 따로 배포"'), 0);
+assert.strictEqual(run('gh pr create --title t --body "Closes #22"'), 0);
+// 닫지 않고 Refs 로만 가리켜도 같다. 닫힌 티켓·낱개를 가리키는 뒤처리 PR 은 통과
+assert.strictEqual(run('gh pr create --title t --body "Refs #20"'), 2);
+assert.strictEqual(run('gh pr create --title t --body "Refs #23"'), 0);
+assert.strictEqual(run('gh pr create --title t --body "Refs #9"'), 0);
 // 인계 파일
 const relay = path.join(tmp, '.cache', 'issue-track', 'r', 'work');
 fs.mkdirSync(relay, { recursive: true });

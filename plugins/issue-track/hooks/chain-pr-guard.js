@@ -1,7 +1,8 @@
 // PreToolUse(Bash): 작업자가 사슬 도중에 PR 을 열지 못하게 한다. 사슬 표시가 없는 낱개 PR 은 초안이든 아니든 통과한다.
 // 까닭(대표 2026-12-02): 사슬 PR 이 처음부터 열려 티켓 push 마다 전체 행렬 CI 가 돌았다.
 // 사슬 표시(사슬 모드가 남기는 것):
-//   a. PR 본문이 「Closes #k」로 닫는 이슈에 Parent 가 있다(Spec 에 딸린 티켓), 또는 Closes 가 둘 이상이다.
+//   a. PR 본문이 「Closes #k」로 닫는 이슈가 Spec 에 딸린 티켓이다(본문의 「Parent #N」, 또는 「명세: docs/….md」·「Spec: …」 줄),
+//      또는 Closes 가 둘 이상이다. Closes 가 없으면 「Refs #k」의 열린 티켓을 본다.
 //   b. 기준..HEAD 커밋의 「Refs: #N」 꼬리말이 이슈 둘 이상을 가리킨다(이슈마다 커밋).
 //   c. 이어달리기 인계 파일 ~/.cache/issue-track/<저장소>/<브랜치>/relay.md 가 있다.
 // 막는 것:
@@ -64,7 +65,9 @@ process.stdin.on('data', (d) => (input += d)).on('end', () => {
   };
   const blockDraft = () => block('사슬 PR 은 초안으로 열지 않는다(초안도 CI 를 돌린다). 사슬 브랜치에 push 만 하고, 티켓을 다 끝낸 뒤 PR 을 한 번 연다.');
   if (draft && (closes.length > 1 || branchMark())) blockDraft();
-  if (!closes.length) process.exit(0);
+  // 닫지 않고 「Refs #k」로만 티켓을 가리켜 사슬 검사를 비켜 가지 않게 한다.
+  const refs = closes.length ? [] : [...new Set([...body.matchAll(/\brefs?:?\s+#(\d+)/gi)].map((m) => Number(m[1])))];
+  if (!closes.length && !refs.length) process.exit(0);
 
   const stub = process.env.CHAIN_PR_GUARD_GH_STUB;
   const bin = stub ? null : findGh();
@@ -82,21 +85,29 @@ process.stdin.on('data', (d) => (input += d)).on('end', () => {
   }
   const repoArgs = repo ? ['-R', repo] : [];
   const parentOf = (text) => { const p = (text || '').match(/(?:^|\n)#{0,3}\s*Parent\s*:?\s*\n*\s*#(\d+)/i); return p ? Number(p[1]) : null; };
+  // 명세를 이슈가 아니라 문서로 두는 저장소: 「명세: `docs/spec/20-x.md` §2」 줄의 문서 경로가 Spec 이다.
+  const docOf = (text) => { const p = (text || '').match(/^[ \t>*#-]*(?:명세|spec)[ \t*]*:[ \t*]*[`\[(<]*([\w./-]+\.md)\b/im); return p ? p[1].replace(/^\.?\//, '') : null; };
+  const specOf = (text) => parentOf(text) || docOf(text);
   try {
     const specs = new Set();
     for (const n of closes) {
-      const p = parentOf(JSON.parse(gh(['issue', 'view', String(n), ...repoArgs, '--json', 'body'])).body);
+      const p = specOf(JSON.parse(gh(['issue', 'view', String(n), ...repoArgs, '--json', 'body'])).body);
+      if (p) specs.add(p);
+    }
+    for (const n of refs) {
+      const i = JSON.parse(gh(['issue', 'view', String(n), ...repoArgs, '--json', 'body,state']));
+      const p = i.state === 'OPEN' && specOf(i.body);
       if (p) specs.add(p);
     }
     if (draft && specs.size) blockDraft();
     const specTickets = new Set();
     const lefts = [];
     for (const s of specs) {
-      const open = JSON.parse(gh(['issue', 'list', ...repoArgs, '--state', 'open', '--limit', '200', '--search', `"#${s}" in:body`, '--json', 'number,body']));
-      const mine = open.filter((i) => parentOf(i.body) === s).map((i) => i.number);
+      const open = JSON.parse(gh(['issue', 'list', ...repoArgs, '--state', 'open', '--limit', '200', '--search', `"${typeof s === 'number' ? '#' + s : s}" in:body`, '--json', 'number,body']));
+      const mine = open.filter((i) => specOf(i.body) === s).map((i) => i.number);
       mine.forEach((n) => specTickets.add(n));
       const left = mine.filter((n) => !closes.includes(n) && !others.includes(n)).map((n) => '#' + n);
-      if (left.length) lefts.push(`Spec #${s} 의 티켓 ${left.join(' ')}`);
+      if (left.length) lefts.push(`Spec ${typeof s === 'number' ? '#' + s : s} 의 티켓 ${left.join(' ')}`);
     }
     const stray = others.filter((n) => !specTickets.has(n));
     if (stray.length) block(`「다른 사슬:」의 ${stray.map((n) => '#' + n).join(' ')} 는 이 PR 의 Spec 에 딸린 열린 티켓이 아니다 — 그 Spec 의 열린 티켓만 적는다.`);
