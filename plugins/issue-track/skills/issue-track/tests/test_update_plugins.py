@@ -150,21 +150,22 @@ class SkillCopy(unittest.TestCase):
 class AgentCopy(unittest.TestCase):
     def test_sync_overwrites_only_existing_names_and_keeps_backup(self):
         with tempfile.TemporaryDirectory() as t:
-            src, dst = os.path.join(t, "src"), os.path.join(t, "dst")
+            src, dst, bak = os.path.join(t, "src"), os.path.join(t, "dst"), os.path.join(t, "state", "bak")
             write(src, "issue-worker.md", "a\nnew rule\n")
             write(src, "errand.md", "same\n")
             write(src, "other.md", "x\n")
             write(dst, "issue-worker.md", "a\nmy local rule\n")
             write(dst, "errand.md", "same\n")
-            lines = up.sync_agent_copies(src, dst, "20261121")
+            lines = up.sync_agent_copies(src, dst, bak, "20261121")
             self.assertEqual(open(os.path.join(dst, "issue-worker.md")).read(), "a\nnew rule\n")
-            self.assertEqual(open(os.path.join(dst, "issue-worker.md.bak-20261121")).read(), "a\nmy local rule\n")
+            self.assertEqual(open(os.path.join(bak, "issue-worker.md.20261121")).read(), "a\nmy local rule\n")
             self.assertFalse(os.path.exists(os.path.join(dst, "other.md")))  # 없는 이름은 만들지 않는다
             text = "\n".join(lines)
             self.assertIn("errand.md: 이미 같다", text)
             write(dst, "issue-worker.md", "again\n")
-            up.sync_agent_copies(src, dst, "20261121")
-            self.assertTrue(os.path.exists(os.path.join(dst, "issue-worker.md.bak-20261121-2")))  # 사본을 덮지 않는다
+            up.sync_agent_copies(src, dst, bak, "20261121")
+            self.assertTrue(os.path.exists(os.path.join(bak, "issue-worker.md.20261121-2")))  # 사본을 덮지 않는다
+            self.assertEqual(sorted(os.listdir(dst)), ["errand.md", "issue-worker.md"])  # 옆에 남기지 않는다
 
     def test_main_syncs_agent_copy_from_install(self):
         with tempfile.TemporaryDirectory() as t:
@@ -177,7 +178,8 @@ class AgentCopy(unittest.TestCase):
             e["installPath"] = root
             fake = FakeMachines({"local": [e]}, LATEST)
             code, out = run_main(fake, ["--local-only", "--no-sessions"],
-                                 {"update": {"marketplace": "kit", "skill_copy": "/nonexistent/x", "agent_copy": agents}})
+                                 {"update": {"marketplace": "kit", "skill_copy": "/nonexistent/x", "agent_copy": agents,
+                                             "agent_backup": os.path.join(t, "bak")}})
             self.assertEqual(open(os.path.join(agents, "issue-worker.md")).read(), "chain mode\n")
             self.assertIn("에이전트 복사본", out)
             self.assertIn("0.8.0", out)
@@ -195,7 +197,8 @@ class AgentCopy(unittest.TestCase):
             write(agents, "issue-worker.md", "")
             fake = FakeMachines({"local": [inst("sample-plugin@kit", "0.9.0")]}, LATEST, markets={"local": clone})
             code, out = run_main(fake, ["--local-only", "--no-sessions"],
-                                 {"update": {"marketplace": "kit", "skill_copy": copy, "agent_copy": agents}})
+                                 {"update": {"marketplace": "kit", "skill_copy": copy, "agent_copy": agents,
+                                             "agent_backup": os.path.join(t, "bak")}})
             self.assertEqual(open(os.path.join(copy, "SKILL.md")).read(), "v9")
             self.assertEqual(open(os.path.join(copy, "VERSION")).read().strip(), "0.9.0")
             self.assertEqual(open(os.path.join(agents, "issue-worker.md")).read(), "v9 agent")
@@ -218,7 +221,8 @@ class CopyOnlyLines(unittest.TestCase):
         e["installPath"] = root
         fake = FakeMachines({"local": [e]}, LATEST)
         return run_main(fake, ["--local-only"],
-                        {"update": {"marketplace": "kit", "skill_copy": self.copy, "agent_copy": self.agents}})
+                        {"update": {"marketplace": "kit", "skill_copy": self.copy, "agent_copy": self.agents,
+                                    "agent_backup": self.agents + "-bak"}})
 
     def read(self, d, name):
         with open(os.path.join(d, name), encoding="utf-8") as f:

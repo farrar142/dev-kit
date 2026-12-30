@@ -125,6 +125,7 @@ class UpdateConfig(TypedDict, total=False):
     shells: dict[str, str]
     skill_copy: str
     agent_copy: str
+    agent_backup: str
 
 
 def config_path() -> str:
@@ -151,6 +152,8 @@ def load_update_config(path: str) -> UpdateConfig:
         cfg["skill_copy"] = str(sect["skill_copy"])
     if isinstance(sect.get("agent_copy"), str) and sect["agent_copy"]:
         cfg["agent_copy"] = str(sect["agent_copy"])
+    if isinstance(sect.get("agent_backup"), str) and sect["agent_backup"]:
+        cfg["agent_backup"] = str(sect["agent_backup"])
     shells = sect.get("shells")
     if isinstance(shells, dict):
         cfg["shells"] = {str(k): str(v) for k, v in shells.items() if v in SHELLS}
@@ -409,18 +412,24 @@ def agent_copy_dir(cfg: UpdateConfig) -> str:
     return os.path.expanduser(cfg.get("agent_copy") or os.path.join(base, "agents"))
 
 
-def _backup_path(path: str, today: str) -> str:
-    bak = f"{path}.bak-{today}"
+def agent_backup_dir(cfg: UpdateConfig) -> str:
+    """덮기 전 사본을 두는 곳. 에이전트 폴더 옆에 두면 쌓이고 기계끼리 동기화되므로 따로 둔다."""
+    return os.path.expanduser(cfg.get("agent_backup") or os.path.join("~", ".local", "state", "dev-kit", "agent-backup"))
+
+
+def _backup_path(bak_dir: str, name: str, today: str) -> str:
+    base = os.path.join(bak_dir, f"{name}.{today}")
+    bak = base
     n = 2
     while os.path.exists(bak):
-        bak = f"{path}.bak-{today}-{n}"
+        bak = f"{base}-{n}"
         n += 1
     return bak
 
 
-def sync_agent_copies(src_dir: str, dst_dir: str, today: str) -> list[str]:
+def sync_agent_copies(src_dir: str, dst_dir: str, bak_dir: str, today: str) -> list[str]:
     """플러그인 agents/*.md 중 dst_dir에 같은 이름이 있는 것만 맞춘다(없는 파일은 만들지 않는다).
-    다르면 덮기 전에 <이름>.bak-<날짜> 사본을 남긴다. 반환: 결과 줄."""
+    다르면 덮기 전에 bak_dir에 <이름>.<날짜> 사본을 남긴다. 반환: 결과 줄."""
     out: list[str] = []
     if not os.path.isdir(src_dir) or not os.path.isdir(dst_dir):
         return out
@@ -432,10 +441,11 @@ def sync_agent_copies(src_dir: str, dst_dir: str, today: str) -> list[str]:
         if new == old:
             out.append(f"{name}: 이미 같다")
             continue
-        bak = _backup_path(d, today)
+        os.makedirs(bak_dir, exist_ok=True)
+        bak = _backup_path(bak_dir, name, today)
         shutil.copyfile(d, bak)
         shutil.copyfile(s, d)
-        line = f"{name}: 맞춤(옛 복사본 → {os.path.basename(bak)})"
+        line = f"{name}: 맞춤(옛 복사본 → {bak})"
         out.append(line)
     return out
 
@@ -568,7 +578,7 @@ def sync_local_copy(run: Runner, report: "MachineReport", cfg: UpdateConfig, mar
             except OSError as e:
                 lines.append(f"스킬 복사본 {dst}: 맞추지 못했다({e})")
     try:
-        agents = sync_agent_copies(agent_src, adir, today)
+        agents = sync_agent_copies(agent_src, adir, agent_backup_dir(cfg), today)
     except OSError as e:
         agents = [f"맞추지 못했다({e})"]
     if agents:
